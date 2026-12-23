@@ -94,16 +94,12 @@
         areaEl,
         u.el("div", {
           class: "book-hotzone book-hotzone-l" + (inst.index === 0 ? " disabled" : ""),
-          "data-book-prev": "1"
-        }, [
-          u.el("span", { class: "book-arrow", text: "◀", "data-book-arrow-prev": "1" })
-        ]),
+          "data-book-prev": "1", title: "上一页"
+        }),
         u.el("div", {
           class: "book-hotzone book-hotzone-r" + (inst.index === mp.pages.length - 1 ? " disabled" : ""),
-          "data-book-next": "1"
-        }, [
-          u.el("span", { class: "book-arrow", text: "▶", "data-book-arrow-next": "1" })
-        ])
+          "data-book-next": "1", title: "下一页"
+        })
       ]);
       root.appendChild(toolbar);
       root.appendChild(stage);

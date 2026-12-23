@@ -57,16 +57,15 @@
     WBT.contains(x.root.querySelector(".book-page-r").textContent, "空白页");
   });
 
-  WBT.test("三角符号翻页提示", function () {
+  WBT.test("无翻页按钮，点击照片两侧翻页", function () {
     var x = fresh(PK3);
-    WBT.eq(x.root.querySelector("[data-book-arrow-prev]").textContent, "◀", "左三角提示");
-    WBT.eq(x.root.querySelector("[data-book-arrow-next]").textContent, "▶", "右三角提示");
-    WBT.eq(x.root.querySelector("[data-book-prev]").classList.contains("disabled"), true, "封面时左热区禁用");
-    WBT.eq(x.root.querySelector("[data-book-next]").classList.contains("disabled"), false, "封面时右热区可用");
-    x.root.querySelector("[data-book-arrow-next]").click();
-    WBT.contains(x.root.querySelector("[data-book-page]").textContent, "第 2 / 4 页", "点三角下一页");
-    x.root.querySelector("[data-book-arrow-prev]").click();
-    WBT.contains(x.root.querySelector("[data-book-page]").textContent, "第 1 / 4 页", "点三角上一页");
+    WBT.eq(x.root.querySelectorAll("[data-book-arrow-prev],[data-book-arrow-next]").length, 0, "不渲染 ◀ ▶ 按钮");
+    WBT.eq(x.root.querySelector("[data-book-prev]").classList.contains("disabled"), true, "封面时左侧禁用");
+    WBT.eq(x.root.querySelector("[data-book-next]").classList.contains("disabled"), false, "封面时右侧可用");
+    x.root.querySelector("[data-book-next]").click();
+    WBT.contains(x.root.querySelector("[data-book-page]").textContent, "第 2 / 4 页", "点右侧翻下一页");
+    x.root.querySelector("[data-book-prev]").click();
+    WBT.contains(x.root.querySelector("[data-book-page]").textContent, "第 1 / 4 页", "点左侧翻上一页");
   });
 
   WBT.test("图片完整展示并用丝带连接", function () {
@@ -109,7 +108,7 @@
     WBT.eq(x.root.classList.contains("turning-next"), true, "进入轻量过渡状态");
   });
 
-  WBT.test("三种翻页：热区与键盘", function () {
+  WBT.test("点击两侧与键盘翻页", function () {
     var x = fresh(PK3);
     x.root.querySelector("[data-book-next]").click();
     WBT.contains(x.root.querySelector("[data-book-page]").textContent, "第 2 / 4 页", "右热区下一页");

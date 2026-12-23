@@ -45,7 +45,7 @@
           ])
         ])
       ]),
-      u.el("p", { class: "gift-hint", text: "⇡ 向上滑动打开礼物 ⇡", "data-gift-hint": "1" }),
+      u.el("p", { class: "gift-hint", text: "✦ 点击或向上滑动打开礼物 ✦", "data-gift-hint": "1" }),
       u.el("button", { class: "gift-skip hidden", text: "跳过动画 ›", "data-gift-skip": "1" })
     ]);
     root.appendChild(view);
@@ -155,11 +155,12 @@
     var offMove = u.on(window, "pointermove", onMove);
     var offUp = u.on(window, "pointerup", onUp);
     var offCancel = u.on(window, "pointercancel", onCancel);
+    var offClick = u.on(box, "click", function () { start(); });
     var offSkip = u.on(view.querySelector("[data-gift-skip]"), "click", finish);
 
     var api = { view: view, finish: finish, start: start, box: box, SWIPE_PX: SWIPE_PX };
     api.destroy = function () {
-      offDown(); offMove(); offUp(); offCancel(); offSkip();
+      offDown(); offMove(); offUp(); offCancel(); offClick(); offSkip();
       if (timer) clearTimeout(timer);
     };
     return api;

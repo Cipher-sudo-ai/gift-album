@@ -200,3 +200,20 @@ E:\相册APP\
 - 全量回归 113/113 通过（api 7、book 17、core 13、crop 6、fonts 3、gift 11、http 10、importer 9、integration 13、position 5、worker 19）。
 - 剩余：PRD/README/DECISIONS 同步（已做）、Git 提交推送、Pages 部署验证。
 - AC：29~34 + 全量旧 AC 回归。
+
+---
+
+## 8. v4 批次（交互简化，2026-12-23，用户提出 2 条）
+
+### v4-1 点击开盒（保留滑动兼容） ✅ 完成
+- 产出：`gift.js` 在滑动开盒基础上增加礼盒 `click` 开盒（点击即开盒动画；上滑开盒保留，两种方式均可；同一次会话只开一次）。
+- 测试：`gift.test.html` 改 2 例（点击礼盒开盒；滑动开盒仍可用），11 例全过。
+
+### v4-2 去按钮，点击两侧 / 滑动翻页 ✅ 完成
+- 产出：`book.js` 移除书页两侧 ◀ ▶ 三角按钮（hotzone 内不再渲染箭头 span），翻页改为点击照片左右两侧热区 + 拖动书页左右平移 + 键盘 ←/→；`book.css` 删除 `.book-arrow` 样式。
+- 测试：`book.test.html` 改 2 例（无三角按钮元素；点击两侧/键盘翻页照常），17 例全过；`integration.test.html` 同步更新（无按钮 + 点击两侧翻页），13 例全过。
+
+### v4-3 回归与交付 ✅ 完成
+- 全量回归 113/113 通过（api 7、book 17、core 13、crop 6、fonts 3、gift 11、http 10、importer 9、integration 13、position 5、worker 19）。
+- PRD §14、README、DECISIONS #17 同步。
+- AC：35~37 + 全量旧 AC 回归。

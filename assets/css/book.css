@@ -215,19 +215,9 @@
   align-items: center;
   justify-content: center;
 }
-.book-hotzone-l { left: 0; background: linear-gradient(90deg, rgba(242, 193, 78, 0.05), transparent); justify-content: flex-start; padding-left: 14px; }
-.book-hotzone-r { right: 0; background: linear-gradient(270deg, rgba(242, 193, 78, 0.05), transparent); justify-content: flex-end; padding-right: 14px; }
+.book-hotzone-l { left: 0; background: linear-gradient(90deg, rgba(242, 193, 78, 0.05), transparent); }
+.book-hotzone-r { right: 0; background: linear-gradient(270deg, rgba(242, 193, 78, 0.05), transparent); }
 .book-hotzone.disabled { pointer-events: none; }
-.book-arrow {
-  font-size: 26px;
-  color: rgba(242, 193, 78, 0.85);
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
-  opacity: 0.55;
-  transition: opacity 0.2s ease, transform 0.2s ease;
-  pointer-events: none;
-}
-.book-hotzone:hover .book-arrow { opacity: 1; transform: scale(1.18); }
-.book-hotzone.disabled .book-arrow { opacity: 0; }
 
 /* 管理模式 */
 .book-del {

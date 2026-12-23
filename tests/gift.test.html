@@ -45,7 +45,7 @@
     WBT.assert(root.querySelector("[data-gift-title]"), "标题");
     WBT.contains(root.querySelector("[data-gift-title]").textContent, "一份礼物");
     WBT.assert(root.querySelector("[data-gift-box]"), "礼盒");
-    WBT.contains(root.querySelector("[data-gift-hint]").textContent, "滑动", "提示改为滑动");
+    WBT.contains(root.querySelector("[data-gift-hint]").textContent, "点击", "提示改为点击/滑动");
     WBT.assert(root.querySelector("[data-gift-skip]"), "跳过按钮存在");
     WBT.eq(root.querySelector("[data-gift-skip]").classList.contains("hidden"), true, "跳过按钮初始隐藏");
     WBT.eq(root.querySelectorAll(".gift-sparkle").length, 16, "16 个光点");
@@ -58,10 +58,10 @@
     WBT.eq(root.querySelector("[data-gift-skip]").classList.contains("hidden"), false, "显示跳过按钮");
   });
 
-  WBT.test("点击礼盒不再开盒（改为滑动）", function () {
+  WBT.test("点击礼盒打开礼盒", function () {
     var inst = fresh();
     root.querySelector("[data-gift-box]").click();
-    WBT.eq(root.querySelector(".gift-view").classList.contains("opening"), false, "点击不触发开盒");
+    WBT.eq(root.querySelector(".gift-view").classList.contains("opening"), true, "点击触发开盒");
   });
 
   WBT.test("滑动不足阈值回弹不打开", function () {
