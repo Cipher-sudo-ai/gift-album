@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>smoke-real</title>
+  <script src="./harness.js"></script>
+  <script src="../assets/js/core/util.js"></script>
+  <script>window.ALBUM_NO_AUTOBOOT = true;</script>
+  <script>window.ALBUM_FORCE_WIDE = true;</script>
+  <script src="../images/manifest.json"></script>
+  <script src="../assets/js/core/store.js"></script>
+  <script src="../assets/js/core/catalog.js"></script>
+  <script src="../assets/js/core/compress.js"></script>
+  <script src="../assets/js/pages/gift.js"></script>
+  <script src="../assets/js/pages/book.js"></script>
+  <script src="../assets/js/pages/importer.js"></script>
+  <script src="../assets/js/app.js"></script>
+</head>
+<body>
+<div id="app-root"></div>
+<div id="modal-root"></div>
+<script>
+/* 真实环境冒烟：使用真实 IndexedDB 后端（不设 ALBUM_STORE_BACKEND），走完 礼盒→翻页书 */
+WBT.asyncTest("真实 IndexedDB：启动→开盒→翻页书 4 张打包照片", function (done) {
+  Album.app.boot();
+  setTimeout(function () {
+    WBT.assert(document.querySelector("[data-gift-box]"), "礼盒已渲染");
+    document.querySelector("[data-gift-box]").click();
+    document.querySelector("[data-gift-skip]").click();
+    setTimeout(function () {
+      WBT.eq(Album.app.state.view, "book", "视图已进入翻页书");
+      WBT.eq(Album.app.state.photos.length, 4, "4 张打包照片（真实 IDB 读取成功）");
+      var info = document.querySelector("[data-book-page]");
+      WBT.contains(info.textContent, "第 1 / 4 页", "页码正确");
+      done();
+    }, 400);
+  }, 300);
+});
+</script>
+</body>
+</html>

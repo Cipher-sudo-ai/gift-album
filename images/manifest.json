@@ -1,0 +1,6 @@
+window.ALBUM_MANIFEST = [
+  { "file": "photo-01.svg" },
+  { "file": "photo-02.svg" },
+  { "file": "photo-03.svg" },
+  { "file": "photo-04.svg" }
+];

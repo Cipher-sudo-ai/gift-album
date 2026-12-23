@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>core.test</title>
+  <script src="./harness.js"></script>
+  <script src="../assets/js/core/util.js"></script>
+  <script src="../assets/js/core/store.js"></script>
+  <script src="../assets/js/core/catalog.js"></script>
+  <script src="../assets/js/core/compress.js"></script>
+</head>
+<body>
+  <script>
+  WBT.test("clamp 限制范围", function () {
+    WBT.eq(Album.util.clamp(5, 0, 10), 5, "中间值不变");
+    WBT.eq(Album.util.clamp(-3, 0, 10), 0, "下限");
+    WBT.eq(Album.util.clamp(99, 0, 10), 10, "上限");
+  });
+
+  WBT.test("pad2 补零", function () {
+    WBT.eq(Album.util.pad2(5), "05");
+    WBT.eq(Album.util.pad2(12), "12");
+  });
+
+  WBT.test("uid 唯一且非空", function () {
+    var a = Album.util.uid(), b = Album.util.uid();
+    WBT.assert(a && a.length > 4, "uid 非空");
+    WBT.eq(a === b, false, "两次 uid 不同");
+  });
+
+  WBT.test("escapeHtml 转义", function () {
+    WBT.eq(Album.util.escapeHtml('<img src="x" onerror="1">'), "&lt;img src=&quot;x&quot; onerror=&quot;1&quot;&gt;");
+    WBT.eq(Album.util.escapeHtml("a&b'c"), "a&amp;b&#39;c");
+  });
+
+  WBT.test("formatBytes 单位换算", function () {
+    WBT.eq(Album.util.formatBytes(512), "512 B");
+    WBT.eq(Album.util.formatBytes(2048), "2.0 KB");
+    WBT.eq(Album.util.formatBytes(5 * 1048576), "5.0 MB");
+    WBT.eq(Album.util.formatBytes(null), "0 B");
+  });
+
+  WBT.test("el 构建元素与属性", function () {
+    var btn = Album.util.el("button", { class: "x", text: "确定", "data-action": "ok" });
+    WBT.eq(btn.tagName, "BUTTON");
+    WBT.eq(btn.className, "x");
+    WBT.eq(btn.textContent, "确定");
+    WBT.eq(btn.getAttribute("data-action"), "ok");
+    var wrap = Album.util.el("div", null, [btn, "尾"]);
+    WBT.eq(wrap.childNodes.length, 2);
+    WBT.eq(wrap.textContent, "确定尾");
+  });
+
+  /* ---------- 阶段1：catalog 页模型 ---------- */
+  WBT.test("catalog.fromManifest 生成打包清单", function () {
+    window.ALBUM_MANIFEST = [{ file: "a.svg" }, { file: "b.svg" }];
+    var pk = Album.catalog.fromManifest();
+    WBT.count(pk, 2);
+    WBT.eq(pk[0].id, "pkg-0");
+    WBT.eq(pk[0].source, "packaged");
+    WBT.eq(pk[0].order, 0);
+    WBT.eq(pk[1].file, "images/b.svg");
+    window.ALBUM_IMAGES_BASE = "../images/";
+    var pk2 = Album.catalog.fromManifest();
+    WBT.eq(pk2[0].file, "../images/a.svg", "可覆盖图片基路径");
+    delete window.ALBUM_IMAGES_BASE;
+  });
+
+  WBT.test("catalog.merge 打包在前导入追加并重排 order", function () {
+    var pk = [{ id: "p1", source: "packaged", order: 0, addedAt: null },
+              { id: "p2", source: "packaged", order: 1, addedAt: null }];
+    var im = [{ id: "i1", source: "imported", addedAt: 20 },
+              { id: "i2", source: "imported", addedAt: 10 }];
+    var all = Album.catalog.merge(pk, im);
+    WBT.eq(all.length, 4);
+    WBT.eq(all[0].id, "p1");
+    WBT.eq(all[1].id, "p2");
+    WBT.eq(all[2].id, "i2", "导入按 addedAt 排序");
+    WBT.eq(all[3].id, "i1");
+    WBT.eq(all[0].order, 0);
+    WBT.eq(all[3].order, 3, "order 重排");
+  });
+
+  WBT.test("catalog.buildSpreads 封面/对开/奇数留白/封底", function () {
+    var s0 = Album.catalog.buildSpreads([]);
+    WBT.eq(s0.length, 2, "空相册=封面+封底");
+    WBT.eq(s0[0].kind, "cover");
+    WBT.eq(s0[1].kind, "back");
+
+    var p1 = [{ id: "a" }];
+    var s1 = Album.catalog.buildSpreads(p1);
+    WBT.eq(s1.length, 3);
+    WBT.eq(s1[1].kind, "photo");
+    WBT.eq(s1[1].left.id, "a");
+    WBT.eq(s1[1].right, null, "奇数时右留白");
+
+    var p3 = [{ id: "a" }, { id: "b" }, { id: "c" }];
+    var s3 = Album.catalog.buildSpreads(p3);
+    WBT.eq(s3.length, 4);
+    WBT.eq(s3[1].right.id, "b");
+    WBT.eq(s3[2].left.id, "c");
+    WBT.eq(s3[2].right, null);
+    WBT.eq(s3[3].kind, "back");
+  });
+
+  WBT.test("catalog.importedOf 只取导入照片", function () {
+    var all = [{ source: "packaged" }, { source: "imported" }, { source: "imported" }];
+    WBT.count(Album.catalog.importedOf(all), 2);
+  });
+
+  /* ---------- 阶段1：store 内存后端 ---------- */
+  WBT.asyncTest("store 内存后端 CRUD 与容量估算", function (done) {
+    Album.store.use("memory");
+    Album.store.clear().then(function () {
+      return Album.store.put({ id: "x1", sizeBytes: 100, name: "一" });
+    }).then(function () {
+      return Album.store.put({ id: "x2", sizeBytes: 250, name: "二" });
+    }).then(function () {
+      return Album.store.list();
+    }).then(function (list) {
+      WBT.count(list, 2);
+      return Album.store.remove("x1");
+    }).then(function () {
+      return Album.store.list();
+    }).then(function (list) {
+      WBT.count(list, 1);
+      WBT.eq(list[0].id, "x2");
+      return Album.store.estimate();
+    }).then(function (e) {
+      WBT.eq(e.usage, 250, "usage 汇总 sizeBytes");
+      WBT.assert(e.quota > 0, "quota 存在");
+      return Album.store.clear();
+    }).then(function () {
+      return Album.store.list();
+    }).then(function (list) {
+      WBT.count(list, 0, "清空后为空");
+      done();
+    }, function (e) { WBT.assert(false, "store 异常: " + e.message); done(); });
+  });
+
+  /* ---------- 阶段1：compress 压缩 ---------- */
+  WBT.asyncTest("compress 大图压到最长边 1600", function (done) {
+    var canvas = document.createElement("canvas");
+    canvas.width = 3000; canvas.height = 2000;
+    var ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#e05656";
+    ctx.fillRect(0, 0, 3000, 2000);
+    canvas.toBlob(function (png) {
+      var f = new File([png], "big.png", { type: "image/png" });
+      Album.compress.file(f).then(function (r) {
+        WBT.eq(r.blob.type, "image/jpeg", "输出 jpeg");
+        WBT.eq(r.width, 1600);
+        WBT.eq(r.height, 1067, "2000 * 1600/3000 ≈ 1067");
+        WBT.assert(r.sizeBytes > 0, "有大小");
+        done();
+      }, function (e) { WBT.assert(false, "压缩失败: " + e.message); done(); });
+    }, "image/png");
+  });
+
+  WBT.asyncTest("compress 小图不放大", function (done) {
+    var canvas = document.createElement("canvas");
+    canvas.width = 400; canvas.height = 300;
+    var ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#3b1f4e";
+    ctx.fillRect(0, 0, 400, 300);
+    canvas.toBlob(function (png) {
+      var f = new File([png], "small.png", { type: "image/png" });
+      Album.compress.file(f).then(function (r) {
+        WBT.eq(r.width, 400);
+        WBT.eq(r.height, 300);
+        done();
+      }, function (e) { WBT.assert(false, "压缩失败: " + e.message); done(); });
+    }, "image/png");
+  });
+  </script>
+</body>
+</html>

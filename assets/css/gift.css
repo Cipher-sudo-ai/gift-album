@@ -1,0 +1,188 @@
+/* 礼盒首页 */
+.gift-root {
+  width: 100%;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gift-view {
+  position: relative;
+  width: 100%;
+  max-width: 720px;
+  padding: 48px 24px 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+  text-align: center;
+}
+
+.gift-title {
+  font-size: clamp(40px, 7vw, 64px);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  background: linear-gradient(120deg, var(--gold-2), var(--gold) 45%, var(--gold-deep));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: var(--gold);
+  text-shadow: 0 4px 30px rgba(242, 193, 78, 0.25);
+  animation: giftTitleFloat 4s ease-in-out infinite;
+}
+
+/* 礼盒 */
+.gift-box-wrap {
+  position: relative;
+  width: 260px;
+  height: 262px;
+  cursor: pointer;
+  animation: boxFloat 3.4s ease-in-out infinite;
+  filter: drop-shadow(0 24px 40px rgba(0, 0, 0, 0.45));
+}
+
+.gift-lid {
+  position: absolute;
+  top: 0; left: -8px;
+  width: 276px; height: 62px;
+  background: linear-gradient(180deg, var(--gold-2), var(--gold) 55%, var(--gold-deep));
+  border-radius: 8px;
+  z-index: 3;
+  transition: transform 0.65s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.5s ease;
+}
+
+.gift-body {
+  position: absolute;
+  top: 56px; left: 0;
+  width: 260px; height: 206px;
+  background: linear-gradient(160deg, #d98c2b, var(--gold) 60%, #a86a15);
+  border-radius: 0 0 12px 12px;
+  box-shadow: inset 0 14px 26px rgba(255, 255, 255, 0.22), inset 0 -18px 30px rgba(0, 0, 0, 0.22);
+  z-index: 2;
+}
+
+.gift-ribbon-v {
+  position: absolute;
+  top: 0; left: 50%;
+  transform: translateX(-50%);
+  width: 46px; height: 262px;
+  background: linear-gradient(90deg, #b43a3a, var(--ribbon) 50%, #b43a3a);
+  z-index: 4;
+  transition: transform 0.6s ease, opacity 0.5s ease;
+}
+
+.gift-ribbon-h {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 46px;
+  background: linear-gradient(180deg, #b43a3a, var(--ribbon) 50%, #b43a3a);
+  z-index: 3;
+}
+
+.gift-bow {
+  position: absolute;
+  top: -26px; left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  transition: transform 0.5s ease, opacity 0.4s ease;
+}
+
+.bow-loop {
+  position: absolute;
+  width: 56px; height: 42px;
+  border: 10px solid var(--ribbon);
+  border-radius: 50%;
+  background: transparent;
+}
+.bow-loop-l { left: -52px; border-right-color: #b43a3a; }
+.bow-loop-r { right: -52px; border-left-color: #b43a3a; }
+.bow-knot {
+  position: absolute;
+  left: -16px; top: -10px;
+  width: 32px; height: 30px;
+  background: var(--ribbon);
+  border-radius: 6px;
+  box-shadow: inset 0 -6px 10px rgba(0, 0, 0, 0.25);
+}
+
+.gift-hint {
+  font-size: 17px;
+  letter-spacing: 0.35em;
+  color: var(--gold-2);
+  opacity: 0.85;
+  animation: hintBlink 1.8s ease-in-out infinite;
+  user-select: none;
+}
+
+.gift-skip {
+  position: absolute;
+  bottom: 28px; left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 26px;
+  border-radius: 999px;
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  color: var(--gold-2);
+  border: 1px solid rgba(242, 193, 78, 0.5);
+  background: rgba(255, 255, 255, 0.06);
+  transition: background 0.2s ease;
+}
+.gift-skip:hover { background: rgba(255, 255, 255, 0.14); }
+
+/* 漂浮光点 */
+.gift-sparkles { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.gift-sparkle {
+  position: absolute;
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: var(--gold-2);
+  box-shadow: 0 0 10px 2px rgba(242, 193, 78, 0.7);
+  opacity: 0;
+  animation: sparkleFloat 4s ease-in-out infinite;
+}
+
+/* 开盒动画 */
+.gift-view.opening .gift-lid {
+  transform: translateY(-150px) rotate(-10deg) scale(1.06);
+  opacity: 0.9;
+}
+.gift-view.opening .gift-ribbon-v {
+  transform: translateX(-50%) translateY(-60px);
+  opacity: 0;
+}
+.gift-view.opening .gift-bow {
+  transform: translateX(-50%) translateY(-46px) scale(1.35);
+  opacity: 0;
+}
+.gift-view.opening .gift-body {
+  animation: bodyGlow 0.7s ease forwards;
+}
+.gift-view.opening .gift-hint { opacity: 0; }
+.gift-view.opening .gift-sparkle {
+  animation: sparkleBurst 0.9s ease-out forwards;
+}
+
+@keyframes boxFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-12px); }
+}
+@keyframes giftTitleFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes hintBlink {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.95; }
+}
+@keyframes sparkleFloat {
+  0%, 100% { opacity: 0; transform: translateY(0) scale(0.6); }
+  50% { opacity: 0.8; transform: translateY(-10px) scale(1); }
+}
+@keyframes sparkleBurst {
+  0% { opacity: 0.95; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.4); }
+}
+@keyframes bodyGlow {
+  to { filter: brightness(1.25); }
+}

@@ -1,0 +1,15 @@
+# 系统与编辑器
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+
+# 测试与运行产物
+tests/__pycache__/
+*.pyc
+.edge-profile/
+
+# 大文件与私人物料（替换照片请直接改 images/ 与 manifest.json）
+*.zip
+*.rar

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>integration.test</title>
+  <script src="./harness.js"></script>
+  <script src="../assets/js/core/util.js"></script>
+  <script>window.ALBUM_IMAGES_BASE = "../images/";</script>
+  <script>window.ALBUM_MANIFEST = [
+    { "file": "photo-01.svg" },
+    { "file": "photo-02.svg" },
+    { "file": "photo-03.svg" },
+    { "file": "photo-04.svg" }
+  ];</script>
+  <script>window.ALBUM_STORE_BACKEND = "memory";</script>
+  <script>window.ALBUM_NO_AUTOBOOT = true;</script>
+  <script>window.ALBUM_FORCE_WIDE = true;</script>
+  <script src="../assets/js/core/store.js"></script>
+  <script src="../assets/js/core/catalog.js"></script>
+  <script src="../assets/js/core/compress.js"></script>
+  <script src="../assets/js/pages/gift.js"></script>
+  <script src="../assets/js/pages/book.js"></script>
+  <script src="../assets/js/pages/importer.js"></script>
+  <script src="../assets/js/app.js"></script>
+</head>
+<body>
+<div id="app-root"></div>
+<div id="modal-root"></div>
+<script>
+function makeFile(w, h, name) {
+  var c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  var ctx = c.getContext("2d");
+  ctx.fillStyle = "#7ad";
+  ctx.fillRect(0, 0, w, h);
+  return new Promise(function (res) {
+    c.toBlob(function (b) { res(new File([b], name, { type: "image/png" })); }, "image/png");
+  });
+}
+
+WBT.test("启动后显示礼盒首页", function () {
+  Album.app.boot();
+  WBT.assert(document.querySelector("[data-gift-box]"), "应有礼盒");
+  WBT.assert(document.querySelector("[data-gift-title]"), "应有标题");
+});
+
+WBT.asyncTest("开盒进入翻页书：打包照片就位", function (done) {
+  document.querySelector("[data-gift-box]").click();
+  document.querySelector("[data-gift-skip]").click();
+  setTimeout(function () {
+    WBT.eq(Album.app.state.view, "book", "视图应为翻页书");
+    var info = document.querySelector("[data-book-page]");
+    WBT.contains(info.textContent, "第 1 / 4 页", "4 张打包照片 = 封面+2对开+封底");
+    WBT.eq(document.querySelectorAll("[data-book-photo]").length, 0, "封面无照片");
+    Album.app._book.goTo(1);
+    WBT.eq(document.querySelectorAll("[data-book-photo]").length, 2, "第一对开 2 张");
+    Album.app._book.goTo(0);
+    done();
+  }, 200);
+});
+
+WBT.asyncTest("导入照片追加到相册并持久化", function (done) {
+  makeFile(320, 240, "memo.png").then(function (f) {
+    Album.app._book.goTo(Album.app._book.spreads ? 1 : 1);
+    Album.app._book.setManage(false);
+    Album.app.showBook();
+    document.querySelector("[data-book-add]").click();
+    var ov = document.querySelector("[data-importer]");
+    ov.__imp.addFiles([f]).then(function () {
+      ov.querySelector("[data-importer-ok]").click();
+      return new Promise(function (res) { setTimeout(res, 300); });
+    }).then(function () {
+      return Album.store.list();
+    }).then(function (photos) {
+      WBT.eq(photos.length, 1, "store 中应有 1 张导入照片");
+      WBT.eq(photos[0].source, "imported");
+      WBT.eq(Album.app.state.photos.length, 5, "合并后 5 张");
+      var info = document.querySelector("[data-book-page]");
+      WBT.contains(info.textContent, "第 1 / 5 页", "5 张 = 封面+2对开+单页+封底");
+      done();
+    });
+  });
+});
+
+WBT.asyncTest("管理模式删除导入照片需确认", function (done) {
+  Album.app._book.setManage(true);
+  var idx = 0;
+  var del = null;
+  while (!del && idx < 6) {
+    var btns = document.querySelectorAll("[data-book-del]");
+    if (btns.length) del = btns[0];
+    else { Album.app._book.goTo(idx + 1); idx++; }
+  }
+  WBT.assert(del, "应找到导入照片删除按钮");
+  del.click();
+  WBT.assert(document.querySelector("[data-book-confirm]"), "应先确认");
+  document.querySelector("[data-confirm-cancel]").click();
+  WBT.eq(document.querySelector("[data-book-confirm]"), null, "取消关闭弹窗");
+  return Album.store.list().then(function (photos) {
+    WBT.eq(photos.length, 1, "取消后照片还在");
+    var d2 = null;
+    document.querySelectorAll("[data-book-del]").forEach(function (b) { d2 = d2 || b; });
+    WBT.assert(d2, "删除按钮仍在");
+    d2.click();
+    document.querySelector("[data-confirm-ok]").click();
+    return new Promise(function (res) { setTimeout(res, 300); });
+  }).then(function () {
+    return Album.store.list();
+  }).then(function (photos) {
+    WBT.eq(photos.length, 0, "确认后照片已删除");
+    WBT.eq(Album.app.state.photos.length, 4, "回到 4 张打包照片");
+    done();
+  });
+});
+
+WBT.test("返回礼盒视图", function () {
+  Album.app._book.setManage(false);
+  document.querySelector("[data-book-back]").click();
+  WBT.eq(Album.app.state.view, "gift", "回到礼盒");
+  WBT.assert(document.querySelector("[data-gift-box]"), "礼盒已渲染");
+});
+
+WBT.test("窄屏单页模式", function () {
+  window.ALBUM_FORCE_WIDE = false;
+  window.ALBUM_FORCE_SINGLE = true;
+  Album.app.showBook();
+  WBT.assert(document.querySelector(".book-root.single"), "窄屏应有 single 类");
+  WBT.contains(document.querySelector("[data-book-page]").textContent, "第 1 / 6 页", "单页粒度：封面+4照片+封底=6");
+  Album.app._book.goTo(1);
+  WBT.eq(document.querySelectorAll("[data-book-photo]").length, 1, "单页模式每页一张");
+  window.ALBUM_FORCE_SINGLE = false;
+  window.ALBUM_FORCE_WIDE = true;
+  Album.app.showBook();
+  WBT.contains(document.querySelector("[data-book-page]").textContent, "第 1 / 4 页", "恢复宽屏对开");
+  Album.app.showGift();
+});
+</script>
+</body>
+</html>

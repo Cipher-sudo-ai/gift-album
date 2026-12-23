@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>book.test</title>
+  <script src="./harness.js"></script>
+  <script src="../assets/js/core/util.js"></script>
+  <script src="../assets/js/core/catalog.js"></script>
+  <script src="../assets/js/pages/book.js"></script>
+</head>
+<body>
+  <div id="modal-root"></div>
+  <script>
+  window.ALBUM_FORCE_WIDE = true;
+  window.ALBUM_FORCE_SINGLE = false;
+
+  var PK3 = [
+    { id: "a", source: "packaged", order: 0, name: "a.svg", file: "../images/photo-01.svg" },
+    { id: "b", source: "packaged", order: 1, name: "b.svg", file: "../images/photo-02.svg" },
+    { id: "c", source: "packaged", order: 2, name: "c.svg", file: "../images/photo-03.svg" }
+  ];
+
+  function fresh(photos, opts) {
+    document.querySelectorAll(".book-root").forEach(function (n) { n.remove(); });
+    var r = document.createElement("div");
+    document.body.appendChild(r);
+    var merged = Object.assign({ photos: photos, instant: true }, opts || {});
+    var inst = Album.pages.book.render(r, merged);
+    return { root: r, inst: inst };
+  }
+
+  WBT.test("渲染封面与双页对开结构", function () {
+    var x = fresh(PK3);
+    WBT.eq(x.root.querySelectorAll(".book-area > .book-page").length, 1, "封面为单页居中");
+    WBT.assert(x.root.querySelector(".book-page.is-cover"), "封面页样式");
+    WBT.assert(x.root.querySelector("[data-book-cover-title]"), "封面标题");
+    WBT.contains(x.root.querySelector("[data-book-page]").textContent, "第 1 / 4 页", "封面页码");
+    x.inst.next();
+    WBT.eq(x.root.querySelector(".book-area").childElementCount, 5, "照片对开=书堆+左页+书脊+右页+书堆=5");
+    WBT.assert(x.root.querySelector(".book-spine"), "书脊");
+  });
+
+  WBT.test("照片对开：左a右b，奇页留白", function () {
+    var x = fresh(PK3);
+    x.inst.next();
+    WBT.eq(x.root.querySelectorAll("[data-book-photo]").length, 2, "对开两页");
+    WBT.eq(x.root.querySelector(".book-page-l [data-book-photo]").getAttribute("data-book-photo"), "a");
+    WBT.eq(x.root.querySelector(".book-page-r [data-book-photo]").getAttribute("data-book-photo"), "b");
+    WBT.contains(x.root.querySelector("[data-book-page]").textContent, "第 2 / 4 页");
+    x.inst.next();
+    WBT.eq(x.root.querySelector(".book-page-l [data-book-photo]").getAttribute("data-book-photo"), "c", "奇数右留白");
+    WBT.assert(x.root.querySelector(".book-page-r.is-blank"), "右页空白");
+    WBT.contains(x.root.querySelector(".book-page-r").textContent, "空白页");
+  });
+
+  WBT.test("三种翻页：热区与键盘", function () {
+    var x = fresh(PK3);
+    x.root.querySelector("[data-book-next]").click();
+    WBT.contains(x.root.querySelector("[data-book-page]").textContent, "第 2 / 4 页", "右热区下一页");
+    x.root.querySelector("[data-book-prev]").click();
+    WBT.contains(x.root.querySelector("[data-book-page]").textContent, "第 1 / 4 页", "左热区上一页");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    WBT.contains(x.root.querySelector("[data-book-page]").textContent, "第 2 / 4 页", "键盘→");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
+    WBT.contains(x.root.querySelector("[data-book-page]").textContent, "第 1 / 4 页", "键盘←");
+  });
+
+  WBT.test("边界：封面禁上页、封底禁下页", function () {
+    var x = fresh(PK3);
+    WBT.eq(x.root.querySelector("[data-book-prev]").classList.contains("disabled"), true, "封面时上页热区禁用");
+    x.inst.goTo(3);
+    WBT.eq(x.root.querySelector("[data-book-next]").classList.contains("disabled"), true, "封底时下页热区禁用");
+    WBT.assert(x.root.querySelector("[data-book-back-end]"), "封底『完』");
+    x.inst.next();
+    WBT.contains(x.root.querySelector("[data-book-page]").textContent, "第 4 / 4 页", "封底不能再翻");
+  });
+
+  WBT.test("空状态提示", function () {
+    var x = fresh([]);
+    WBT.assert(x.root.querySelector("[data-book-empty]"), "空状态层");
+    WBT.contains(x.root.querySelector("[data-book-page]").textContent, "第 1 / 2 页", "空相册=封面+封底");
+  });
+
+  WBT.test("管理模式：打包照片有礼物标记、导入照片可删", function () {
+    var mixed = PK3.slice(0, 2).concat([
+      { id: "i1", source: "imported", order: 2, name: "x.jpg", blob: null }
+    ]);
+    var x = fresh(mixed);
+    x.inst.next();
+    x.inst.setManage(true);
+    WBT.eq(x.root.querySelectorAll("[data-book-gift]").length, 2, "打包照片显示礼物标记");
+    WBT.eq(x.root.querySelectorAll("[data-book-del]").length, 0, "打包照片无删除按钮");
+    x.inst.next();
+    WBT.eq(x.root.querySelectorAll("[data-book-del]").length, 1, "导入照片有删除按钮");
+    x.inst.setManage(false);
+    WBT.eq(x.root.querySelectorAll("[data-book-del]").length, 0, "退出管理后删除按钮消失");
+  });
+
+  WBT.test("删除需确认：取消不删，确认才回调", function () {
+    var delId = null, back = 0, add = 0;
+    var mixed = [
+      { id: "i1", source: "imported", name: "x.jpg", blob: null }
+    ];
+    var x = fresh(mixed, { onDelete: function (id) { delId = id; }, onBack: function () { back++; }, onAdd: function () { add++; } });
+    x.inst.next();
+    x.inst.setManage(true);
+    x.root.querySelector("[data-book-del]").click();
+    WBT.eq(delId, null, "未确认前不删除");
+    WBT.assert(document.querySelector("[data-book-confirm]"), "出现确认弹窗");
+    WBT.contains(document.querySelector("[data-book-confirm]").textContent, "拿掉", "弹窗文案");
+    document.querySelector("[data-confirm-cancel]").click();
+    WBT.eq(delId, null, "取消后不删除");
+    WBT.eq(document.querySelector("[data-book-confirm]"), null, "取消后弹窗关闭");
+    x.root.querySelector("[data-book-del]").click();
+    document.querySelector("[data-confirm-ok]").click();
+    WBT.eq(delId, "i1", "确认后删除回调带照片 id");
+    WBT.eq(document.querySelector("[data-book-confirm]"), null, "确认后弹窗关闭");
+    x.root.querySelector("[data-book-back]").click();
+    WBT.eq(back, 1, "返回礼盒回调");
+    x.root.querySelector("[data-book-add]").click();
+    WBT.eq(add, 1, "添加回调");
+  });
+
+  WBT.asyncTest("拖拽右页翻下一页", function (done) {
+    var x = fresh(PK3);
+    x.inst.next();
+    var page = x.root.querySelector(".book-page-r");
+    page.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, clientX: 500, clientY: 200 }));
+    page.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 120, clientY: 200 }));
+    WBT.assert(page.classList.contains("is-dragging"), "拖拽中标记");
+    WBT.assert(page.style.transform.indexOf("rotateY") === 0, "页面跟随旋转");
+    page.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: 120, clientY: 200 }));
+    setTimeout(function () {
+      WBT.eq(x.root.querySelector("[data-book-page]").textContent, "第 3 / 4 页", "拖过阈值后翻页");
+      done();
+    }, 400);
+  });
+
+  WBT.asyncTest("拖拽不足阈值回弹不翻页", function (done) {
+    var x = fresh(PK3);
+    x.inst.next();
+    var page = x.root.querySelector(".book-page-r");
+    page.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, clientX: 500, clientY: 200 }));
+    page.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 430, clientY: 200 }));
+    page.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: 430, clientY: 200 }));
+    setTimeout(function () {
+      WBT.eq(x.root.querySelector("[data-book-page]").textContent, "第 2 / 4 页", "未翻页");
+      WBT.eq(x.root.querySelector(".book-page-r").classList.contains("is-dragging"), false, "拖拽标记清除");
+      done();
+    }, 500);
+  });
+
+  WBT.asyncTest("拖拽左页翻上一页", function (done) {
+    var x = fresh(PK3);
+    x.inst.goTo(2);
+    var page = x.root.querySelector(".book-page-l");
+    page.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, clientX: 150, clientY: 200 }));
+    page.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 600, clientY: 200 }));
+    page.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: 600, clientY: 200 }));
+    setTimeout(function () {
+      WBT.eq(x.root.querySelector("[data-book-page]").textContent, "第 2 / 4 页", "左页右拖回上一页");
+      done();
+    }, 400);
+  });
+
+  WBT.test("封面封底无拖拽翻页", function () {
+    var x = fresh(PK3);
+    var cover = x.root.querySelector(".book-page-cover");
+    cover.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, clientX: 500, clientY: 200 }));
+    cover.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 100, clientY: 200 }));
+    cover.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: 100, clientY: 200 }));
+    WBT.eq(x.root.querySelector("[data-book-page]").textContent, "第 1 / 4 页", "封面不可拖拽");
+  });
+
+  WBT.test("destroy 清理监听与 DOM", function () {
+    var x = fresh(PK3);
+    x.inst.destroy();
+    WBT.eq(x.root.innerHTML, "", "destroy 清空 DOM");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    WBT.eq(x.root.innerHTML, "", "destroy 后键盘无残留副作用");
+  });
+  </script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>gift.test</title>
+  <script src="./harness.js"></script>
+  <script src="../assets/js/core/util.js"></script>
+  <script src="../assets/js/pages/gift.js"></script>
+</head>
+<body>
+  <div id="root"></div>
+  <script>
+  var root = document.getElementById("root");
+
+  function fresh(onOpen) {
+    root.innerHTML = "";
+    var opened = 0;
+    return Album.pages.gift.render(root, { onOpen: function () { opened++; (onOpen || function () {})(opened); } });
+  }
+
+  WBT.test("礼盒首页元素齐全", function () {
+    fresh();
+    WBT.assert(root.querySelector("[data-gift-title]"), "标题");
+    WBT.contains(root.querySelector("[data-gift-title]").textContent, "一份礼物");
+    WBT.assert(root.querySelector("[data-gift-box]"), "礼盒");
+    WBT.assert(root.querySelector("[data-gift-hint]"), "点击提示");
+    WBT.assert(root.querySelector("[data-gift-skip]"), "跳过按钮存在");
+    WBT.eq(root.querySelector("[data-gift-skip]").classList.contains("hidden"), true, "跳过按钮初始隐藏");
+    WBT.eq(root.querySelectorAll(".gift-sparkle").length, 16, "16 个光点");
+  });
+
+  WBT.test("点击礼盒进入开盒动画", function () {
+    var inst = fresh();
+    root.querySelector("[data-gift-box]").click();
+    WBT.eq(root.querySelector(".gift-view").classList.contains("opening"), true, "添加 opening 类");
+    WBT.eq(root.querySelector("[data-gift-skip]").classList.contains("hidden"), false, "显示跳过按钮");
+  });
+
+  WBT.asyncTest("动画结束自动进入翻页书", function (done) {
+    var calls = 0;
+    fresh(function () { calls++; });
+    root.querySelector("[data-gift-box]").click();
+    setTimeout(function () {
+      WBT.eq(calls, 1, "onOpen 触发一次");
+      done();
+    }, 1900);
+  });
+
+  WBT.asyncTest("跳过动画立即进入翻页书", function (done) {
+    var calls = 0;
+    fresh(function () { calls++; });
+    root.querySelector("[data-gift-box]").click();
+    root.querySelector("[data-gift-skip]").click();
+    setTimeout(function () {
+      WBT.eq(calls, 1, "跳过后 onOpen 只触发一次");
+      done();
+    }, 50);
+  });
+
+  WBT.asyncTest("连续点击只触发一次打开", function (done) {
+    var calls = 0;
+    fresh(function () { calls++; });
+    var box = root.querySelector("[data-gift-box]");
+    box.click();
+    box.click();
+    root.querySelector("[data-gift-skip]").click();
+    setTimeout(function () {
+      WBT.eq(calls, 1, "onOpen 恰一次");
+      done();
+    }, 50);
+  });
+  </script>
+</body>
+</html>

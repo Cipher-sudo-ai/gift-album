@@ -1,0 +1,36 @@
+/* 电子礼物相册 — 设计变量 */
+:root {
+  /* 背景（深暖夜色） */
+  --bg-1: #1a1030;
+  --bg-2: #3b1f4e;
+  --bg-3: #5c2a5e;
+  /* 金色（礼盒主题） */
+  --gold: #f2c14e;
+  --gold-2: #ffdf8e;
+  --gold-deep: #c98f2b;
+  --ribbon: #e05656;
+  /* 纸面（书页） */
+  --paper: #fffaf0;
+  --paper-2: #f3ead6;
+  --paper-line: #d9cba8;
+  --ink: #3a2b1f;
+  --ink-2: #6b5944;
+  /* 功能色 */
+  --danger: #c0392b;
+  --ok: #2e7d32;
+  /* 通用 */
+  --radius: 14px;
+  --shadow-soft: 0 8px 30px rgba(0, 0, 0, 0.35);
+  --shadow-book: 0 20px 60px rgba(0, 0, 0, 0.5);
+  --font: "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  /* 弹窗与控件 */
+  --surface: #2a1b3d;
+  --bg: #1f1430;
+  --bg-soft: rgba(255, 255, 255, 0.06);
+  --line: rgba(255, 255, 255, 0.12);
+  --line-strong: rgba(255, 255, 255, 0.28);
+  --text: #f4ecdf;
+  --text-dim: rgba(244, 236, 223, 0.55);
+  --accent: #f2c14e;
+  --accent-soft: rgba(242, 193, 78, 0.14);
+}
