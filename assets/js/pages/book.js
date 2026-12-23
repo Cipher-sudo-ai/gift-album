@@ -40,11 +40,12 @@
       _urls: {},
       _key: null,
       _mq: null,
-      _destroyed: false
+      _destroyed: false,
+      _singleForce: typeof opts.single === "boolean" ? opts.single : null
     };
 
     function modePages() {
-      var single = isSingle();
+      var single = typeof inst._singleForce === "boolean" ? inst._singleForce : isSingle();
       return { single: single, pages: makePages(inst.spreads, single) };
     }
 
@@ -75,11 +76,15 @@
         u.el("div", {
           class: "book-hotzone book-hotzone-l" + (inst.index === 0 ? " disabled" : ""),
           "data-book-prev": "1"
-        }),
+        }, [
+          u.el("span", { class: "book-arrow", text: "◀", "data-book-arrow-prev": "1" })
+        ]),
         u.el("div", {
           class: "book-hotzone book-hotzone-r" + (inst.index === mp.pages.length - 1 ? " disabled" : ""),
           "data-book-next": "1"
-        })
+        }, [
+          u.el("span", { class: "book-arrow", text: "▶", "data-book-arrow-next": "1" })
+        ])
       ]);
       root.appendChild(toolbar);
       root.appendChild(stage);
@@ -123,6 +128,16 @@
         return page;
       }
 
+      /* 丝带：横跨书页连接左右照片，中间打蝴蝶结（窄屏单页无蝴蝶结） */
+      function ribbonNode(withBow) {
+        var kids = [
+          u.el("span", { class: "book-ribbon-strip" })
+        ];
+        if (withBow) kids.push(u.el("span", { class: "book-ribbon-bow", "data-book-ribbon-bow": "1" }));
+        kids.push(u.el("span", { class: "book-ribbon-strip" }));
+        return u.el("div", { class: "book-ribbon", "data-book-ribbon": "1" }, kids);
+      }
+
       var spread = page.spread;
       if (spread.kind === "cover") {
         areaEl.appendChild(pageNode("cover", "cover"));
@@ -132,6 +147,7 @@
         areaEl.appendChild(pageNode("single", "photo", page.photo));
         var sp = areaEl.lastElementChild;
         attachDrag(sp, 1);
+        areaEl.appendChild(ribbonNode(false));
       } else {
         areaEl.appendChild(u.el("div", { class: "book-stack book-stack-l" }));
         var pl = pageNode("l", "photo", spread.left);
@@ -142,6 +158,7 @@
         areaEl.appendChild(pr);
         if (spread.right) attachDrag(pr, 1);
         areaEl.appendChild(u.el("div", { class: "book-stack book-stack-r" }));
+        areaEl.appendChild(ribbonNode(true));
       }
 
       if (!inst.photos || inst.photos.length === 0) {
@@ -174,16 +191,15 @@
       }
     }
 
-    /* 拖拽翻页：dir=1 右页向左拖（下一页），dir=-1 左页向右拖（上一页） */
+    /* 拖拽翻页：dir=1 右页向左拖（下一页），dir=-1 左页向右拖（上一页）；只用平移动画，不做写实 3D 翻页 */
     function attachDrag(target, dir) {
-      var startX = 0, width = 300, angle = 0, dragging = false;
+      var startX = 0, width = 300, progress = 0, dragging = false;
 
       function onMove(e) {
         if (!dragging) return;
         var dx = e.clientX - startX;
-        angle = u.clamp(dir * (startX - e.clientX) / width, 0, 1);
-        target.style.transform = "rotateY(" + (-dir * angle * 85) + "deg)";
-        target.style.setProperty("--curl", angle.toFixed(3));
+        progress = u.clamp(Math.abs(dx) / width, 0, 1);
+        target.style.transform = "translateX(" + (dx * 0.55) + "px)";
       }
       function onUp() {
         if (!dragging) return;
@@ -191,22 +207,20 @@
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
         target.classList.remove("is-dragging");
-        if (angle >= 0.35) {
-          target.style.transition = "transform 0.22s ease";
-          target.style.transform = dir === 1 ? "rotateY(-95deg)" : "rotateY(95deg)";
+        if (progress >= 0.35) {
+          target.style.transition = "transform 0.18s ease";
+          target.style.transform = dir === 1 ? "translateX(-105%)" : "translateX(105%)";
           setTimeout(function () {
             if (!inst._destroyed && inst._dragActive !== false) {
               if (dir === 1) inst.next(); else inst.prev();
             }
-          }, 170);
+          }, 150);
         } else {
-          target.style.transition = "transform 0.3s ease";
+          target.style.transition = "transform 0.22s ease";
           target.style.transform = "";
-          target.style.setProperty("--curl", "0");
           setTimeout(function () {
             target.style.transition = "";
-            target.style.setProperty("--curl", "");
-          }, 320);
+          }, 240);
         }
       }
       function onDown(e) {
@@ -215,11 +229,9 @@
         dragging = true;
         startX = e.clientX;
         width = target.getBoundingClientRect().width || 300;
-        angle = 0;
+        progress = 0;
         target.style.transition = "none";
-        target.style.transformOrigin = dir === 1 ? "left center" : "right center";
         target.classList.add("is-dragging");
-        target.style.setProperty("--curl", "0");
         window.addEventListener("pointermove", onMove);
         window.addEventListener("pointerup", onUp);
         e.preventDefault();

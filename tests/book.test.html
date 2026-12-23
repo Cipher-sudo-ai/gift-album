@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <title>book.test</title>
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/base.css">
+  <link rel="stylesheet" href="../assets/css/book.css">
   <script src="./harness.js"></script>
   <script src="../assets/js/core/util.js"></script>
   <script src="../assets/js/core/catalog.js"></script>
@@ -36,8 +39,9 @@
     WBT.assert(x.root.querySelector("[data-book-cover-title]"), "封面标题");
     WBT.contains(x.root.querySelector("[data-book-page]").textContent, "第 1 / 4 页", "封面页码");
     x.inst.next();
-    WBT.eq(x.root.querySelector(".book-area").childElementCount, 5, "照片对开=书堆+左页+书脊+右页+书堆=5");
+    WBT.eq(x.root.querySelector(".book-area").childElementCount, 6, "照片对开=书堆+左页+书脊+右页+书堆+丝带=6");
     WBT.assert(x.root.querySelector(".book-spine"), "书脊");
+    WBT.assert(x.root.querySelector("[data-book-ribbon]"), "丝带连接");
   });
 
   WBT.test("照片对开：左a右b，奇页留白", function () {
@@ -51,6 +55,44 @@
     WBT.eq(x.root.querySelector(".book-page-l [data-book-photo]").getAttribute("data-book-photo"), "c", "奇数右留白");
     WBT.assert(x.root.querySelector(".book-page-r.is-blank"), "右页空白");
     WBT.contains(x.root.querySelector(".book-page-r").textContent, "空白页");
+  });
+
+  WBT.test("三角符号翻页提示", function () {
+    var x = fresh(PK3);
+    WBT.eq(x.root.querySelector("[data-book-arrow-prev]").textContent, "◀", "左三角提示");
+    WBT.eq(x.root.querySelector("[data-book-arrow-next]").textContent, "▶", "右三角提示");
+    WBT.eq(x.root.querySelector("[data-book-prev]").classList.contains("disabled"), true, "封面时左热区禁用");
+    WBT.eq(x.root.querySelector("[data-book-next]").classList.contains("disabled"), false, "封面时右热区可用");
+    x.root.querySelector("[data-book-arrow-next]").click();
+    WBT.contains(x.root.querySelector("[data-book-page]").textContent, "第 2 / 4 页", "点三角下一页");
+    x.root.querySelector("[data-book-arrow-prev]").click();
+    WBT.contains(x.root.querySelector("[data-book-page]").textContent, "第 1 / 4 页", "点三角上一页");
+  });
+
+  WBT.test("图片完整展示并用丝带连接", function () {
+    var x = fresh(PK3);
+    x.inst.next();
+    WBT.eq(getComputedStyle(x.root.querySelector("[data-book-photo]")).objectFit, "contain", "图片完整展示不裁切");
+    WBT.assert(x.root.querySelector("[data-book-ribbon]"), "照片跨页有丝带");
+    WBT.assert(x.root.querySelector("[data-book-ribbon-bow]"), "宽屏丝带有蝴蝶结");
+  });
+
+  WBT.test("窄屏单页：图片完整展示且丝带无蝴蝶结", function () {
+    var x = fresh(PK3, { single: true });
+    WBT.eq(x.root.classList.contains("single"), true, "单页模式类名");
+    x.inst.next();
+    WBT.eq(x.root.querySelectorAll("[data-book-photo]").length, 1, "单页一张照片");
+    WBT.eq(getComputedStyle(x.root.querySelector("[data-book-photo]")).objectFit, "contain", "单页图片完整展示");
+    WBT.assert(x.root.querySelector("[data-book-ribbon]"), "单页有丝带");
+    WBT.eq(x.root.querySelector("[data-book-ribbon-bow]"), null, "单页无蝴蝶结");
+  });
+
+  WBT.test("翻页过渡不做写实 3D", function () {
+    var x = fresh(PK3, { instant: false });
+    var area = x.root.querySelector("[data-book-area]");
+    WBT.eq(getComputedStyle(area).perspective, "none", "书页区域无透视");
+    x.root.querySelector("[data-book-next]").click();
+    WBT.eq(x.root.classList.contains("turning-next"), true, "进入轻量过渡状态");
   });
 
   WBT.test("三种翻页：热区与键盘", function () {
@@ -128,7 +170,7 @@
     page.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, clientX: 500, clientY: 200 }));
     page.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 120, clientY: 200 }));
     WBT.assert(page.classList.contains("is-dragging"), "拖拽中标记");
-    WBT.assert(page.style.transform.indexOf("rotateY") === 0, "页面跟随旋转");
+    WBT.assert(page.style.transform.indexOf("translateX") === 0, "页面平移跟随（无 3D 旋转）");
     page.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: 120, clientY: 200 }));
     setTimeout(function () {
       WBT.eq(x.root.querySelector("[data-book-page]").textContent, "第 3 / 4 页", "拖过阈值后翻页");

@@ -53,7 +53,6 @@
   display: flex;
   align-items: stretch;
   justify-content: center;
-  perspective: 2400px;
   filter: drop-shadow(var(--shadow-book));
   z-index: 2;
 }
@@ -102,8 +101,8 @@
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  background: linear-gradient(90deg, rgba(26, 16, 48, 0.55), rgba(26, 16, 48, 0.08));
-  opacity: calc(var(--curl, 0) * 0.8);
+  background: linear-gradient(90deg, rgba(26, 16, 48, 0.4), rgba(26, 16, 48, 0.06));
+  box-shadow: inset 0 0 46px rgba(0, 0, 0, 0.28);
 }
 .book-page-l { border-radius: 10px 3px 3px 10px; }
 .book-page-r { border-radius: 3px 10px 10px 3px; }
@@ -122,8 +121,9 @@
 .book-photo {
   width: calc(100% - 44px);
   height: calc(100% - 44px);
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.3);
 }
 
@@ -173,10 +173,23 @@
   width: 22%;
   z-index: 5;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-.book-hotzone-l { left: 0; background: linear-gradient(90deg, rgba(242, 193, 78, 0.05), transparent); }
-.book-hotzone-r { right: 0; background: linear-gradient(270deg, rgba(242, 193, 78, 0.05), transparent); }
+.book-hotzone-l { left: 0; background: linear-gradient(90deg, rgba(242, 193, 78, 0.05), transparent); justify-content: flex-start; padding-left: 14px; }
+.book-hotzone-r { right: 0; background: linear-gradient(270deg, rgba(242, 193, 78, 0.05), transparent); justify-content: flex-end; padding-right: 14px; }
 .book-hotzone.disabled { pointer-events: none; }
+.book-arrow {
+  font-size: 26px;
+  color: rgba(242, 193, 78, 0.85);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+  opacity: 0.55;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  pointer-events: none;
+}
+.book-hotzone:hover .book-arrow { opacity: 1; transform: scale(1.18); }
+.book-hotzone.disabled .book-arrow { opacity: 0; }
 
 /* 管理模式 */
 .book-del {
@@ -241,18 +254,16 @@
 }
 .btn-add:hover { transform: scale(1.08) rotate(90deg); }
 
-/* 翻页过渡 */
-.book-root.turning-next .book-area { animation: turnRight 0.35s ease; }
-.book-root.turning-prev .book-area { animation: turnLeft 0.35s ease; }
-@keyframes turnRight {
-  0% { transform: rotateY(0); opacity: 1; }
-  50% { transform: rotateY(-14deg); opacity: 0.75; }
-  100% { transform: rotateY(0); opacity: 1; }
+/* 翻页过渡：轻量滑入渐显，不做写实 3D */
+.book-root.turning-next .book-area { animation: pageNext 0.22s ease; }
+.book-root.turning-prev .book-area { animation: pagePrev 0.22s ease; }
+@keyframes pageNext {
+  0% { opacity: 0.4; transform: translateX(22px); }
+  100% { opacity: 1; transform: translateX(0); }
 }
-@keyframes turnLeft {
-  0% { transform: rotateY(0); opacity: 1; }
-  50% { transform: rotateY(14deg); opacity: 0.75; }
-  100% { transform: rotateY(0); opacity: 1; }
+@keyframes pagePrev {
+  0% { opacity: 0.4; transform: translateX(-22px); }
+  100% { opacity: 1; transform: translateX(0); }
 }
 
 /* 窄屏单页（<1100px） */
@@ -261,3 +272,43 @@
   height: min(560px, calc(92vw * 0.72), 70vh);
 }
 .book-root.single .book-page-single { flex: none; width: 100%; border-radius: 12px; }
+
+/* 丝带：横跨书页连接照片，中间蝴蝶结 */
+.book-ribbon {
+  position: absolute;
+  left: 34px; right: 34px; bottom: 18px;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  z-index: 4;
+  pointer-events: none;
+}
+.book-ribbon-strip {
+  flex: 1;
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #d95c4f, var(--gold-2));
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+  opacity: 0.95;
+}
+.book-ribbon-bow {
+  flex: none;
+  width: 16px; height: 12px;
+  border-radius: 5px;
+  background: linear-gradient(160deg, #e74c3c, #c0392b);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  position: relative;
+  margin: 0 10px;
+}
+.book-ribbon-bow::before, .book-ribbon-bow::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  width: 14px; height: 17px;
+  background: linear-gradient(160deg, #e74c3c, #c0392b);
+  border-radius: 60% 60% 50% 50% / 70% 70% 30% 30%;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+.book-ribbon-bow::before { left: -12px; transform: rotate(-24deg); }
+.book-ribbon-bow::after { right: -12px; transform: rotate(24deg); }
+.book-root.single .book-ribbon-bow { display: none; }
