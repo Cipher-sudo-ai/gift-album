@@ -113,6 +113,39 @@ WBT.asyncTest("管理模式删除导入照片需确认", function (done) {
   });
 });
 
+WBT.test("第一版不做功能无入口（无配文/音乐）", function () {
+  WBT.eq(Album.app.state.view, "book", "应在翻页书内检查");
+  WBT.eq(document.querySelector("audio"), null, "无音乐入口");
+  WBT.eq(document.querySelector("[data-book-caption]"), null, "无配文入口");
+  var toolbarText = document.querySelector("[data-book-manage]").parentNode.textContent;
+  WBT.assert(toolbarText.indexOf("配文") === -1 && toolbarText.indexOf("音乐") === -1, "工具栏无配文/音乐");
+});
+
+WBT.asyncTest("替换打包照片清单后按新顺序显示", function (done) {
+  var saved = window.ALBUM_MANIFEST;
+  window.ALBUM_MANIFEST = [{ file: "photo-01.svg" }, { file: "photo-02.svg" }];
+  Album.app.refreshPhotos().then(function (photos) {
+    WBT.eq(photos.length, 2, "新清单 2 张");
+    Album.app._book.goTo(0);
+    WBT.contains(document.querySelector("[data-book-page]").textContent, "第 1 / 3 页", "封面+1对开+封底=3页");
+    window.ALBUM_MANIFEST = saved;
+    return Album.app.refreshPhotos();
+  }).then(function (photos) {
+    WBT.eq(photos.length, 4, "恢复清单 4 张");
+    Album.app._book.goTo(0);
+    WBT.contains(document.querySelector("[data-book-page]").textContent, "第 1 / 4 页", "恢复 4 页");
+    done();
+  });
+});
+
+WBT.test("无外部网络请求（本地资源自足）", function () {
+  var entries = window.performance.getEntriesByType("resource").map(function (e) { return e.name; });
+  entries.forEach(function (name) {
+    WBT.assert(name.indexOf(location.origin) === 0 || name.indexOf("data:") === 0 || name.indexOf("about:") === 0,
+      "资源应为本地：" + name);
+  });
+});
+
 WBT.test("返回礼盒视图", function () {
   Album.app._book.setManage(false);
   document.querySelector("[data-book-back]").click();
