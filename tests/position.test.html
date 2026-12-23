@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>position.test</title>
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/base.css">
+  <link rel="stylesheet" href="../assets/css/book.css">
+  <script src="./harness.js"></script>
+  <script src="../assets/js/core/util.js"></script>
+  <script src="../assets/js/core/catalog.js"></script>
+  <script src="../assets/js/pages/book.js"></script>
+</head>
+<body>
+  <div id="modal-root"></div>
+  <script>
+  window.ALBUM_FORCE_WIDE = true;
+  window.ALBUM_FORCE_SINGLE = false;
+
+  var PK = [
+    { id: "a", source: "packaged", order: 0, name: "a.svg", file: "../images/photo-01.svg" },
+    { id: "i1", source: "imported", order: 1, name: "x.png", url: "../images/photo-02.svg" }
+  ];
+
+  var moves = [];
+  function fresh(photos, opts) {
+    moves = [];
+    document.querySelectorAll(".book-root").forEach(function (n) { n.remove(); });
+    var r = document.createElement("div");
+    document.body.appendChild(r);
+    var o = Object.assign({
+      photos: photos, instant: true,
+      onMovePhoto: function (id, x, y) { moves.push({ id: id, x: x, y: y }); }
+    }, opts || {});
+    var inst = Album.pages.book.render(r, o);
+    inst.setManage(true);
+    inst.next();
+    return { root: r, inst: inst };
+  }
+
+  WBT.test("管理模式：导入照片有移动按钮，打包照片没有", function () {
+    var x = fresh(PK);
+    WBT.eq(x.root.querySelectorAll("[data-book-move]").length, 1, "只有导入照片可移动");
+    WBT.assert(x.root.querySelector("[data-book-gift]"), "打包照片有礼物标记");
+    WBT.eq(x.root.querySelectorAll("[data-book-del]").length, 1, "导入照片可删除");
+  });
+
+  WBT.test("已保存位置的照片按 posX/posY 渲染", function () {
+    var photos = [PK[0], Object.assign({}, PK[1], { posX: 0.2, posY: 0.8 })];
+    var x = fresh(photos);
+    var img = x.root.querySelector("[data-book-photo='i1']");
+    WBT.eq(img.classList.contains("is-positioned"), true, "有位置样式");
+    WBT.eq(img.style.left, "20%", "left 按 posX 渲染");
+    WBT.eq(img.style.top, "80%", "top 按 posY 渲染");
+    WBT.eq(x.root.querySelector("[data-book-photo='a']").classList.contains("is-positioned"), false, "打包照片仍居中");
+  });
+
+  WBT.asyncTest("拖动导入照片保存新位置并回调", function (done) {
+    var x = fresh(PK);
+    var img = x.root.querySelector("[data-book-photo='i1']");
+    var page = x.root.querySelector(".book-page-r");
+    var pr = page.getBoundingClientRect();
+    var cx = pr.left + pr.width / 2, cy = pr.top + pr.height / 2;
+    img.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 2, clientX: cx, clientY: cy }));
+    window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 2, clientX: cx + 60, clientY: cy - 40 }));
+    WBT.assert(img.classList.contains("is-moving"), "拖动中有移动样式");
+    window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 2, clientX: cx + 60, clientY: cy - 40 }));
+    setTimeout(function () {
+      WBT.eq(moves.length, 1, "回调一次");
+      WBT.eq(moves[0].id, "i1", "回调照片 id");
+      var ex = 0.5 + 60 / pr.width, ey = 0.5 - 40 / pr.height;
+      WBT.assert(Math.abs(moves[0].x - ex) < 0.001, "posX 与拖动距离一致：" + moves[0].x);
+      WBT.assert(Math.abs(moves[0].y - ey) < 0.001, "posY 与拖动距离一致：" + moves[0].y);
+      WBT.assert(img.classList.contains("is-positioned"), "拖后获得定位样式");
+      WBT.assert(Math.abs(parseFloat(img.style.left) - ex * 100) < 0.1, "left 已更新");
+      done();
+    }, 100);
+  });
+
+  WBT.asyncTest("位置限制在书页内（0.02-0.98）", function (done) {
+    var x = fresh(PK);
+    var img = x.root.querySelector("[data-book-photo='i1']");
+    var pr = x.root.querySelector(".book-page-r").getBoundingClientRect();
+    var cx = pr.left + pr.width / 2, cy = pr.top + pr.height / 2;
+    img.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 3, clientX: cx, clientY: cy }));
+    window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 3, clientX: cx + 5000, clientY: cy - 5000 }));
+    window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 3, clientX: cx + 5000, clientY: cy - 5000 }));
+    setTimeout(function () {
+      WBT.eq(moves[0].x, 0.98, "x 封顶 0.98");
+      WBT.eq(moves[0].y, 0.02, "y 封底 0.02");
+      done();
+    }, 100);
+  });
+
+  WBT.test("管理模式热区仍可翻页", function () {
+    var x = fresh(PK);
+    x.root.querySelector("[data-book-next]").click();
+    WBT.contains(x.root.querySelector("[data-book-page]").textContent, "第 3 / 3 页", "下一页可用");
+    x.root.querySelector("[data-book-prev]").click();
+    WBT.contains(x.root.querySelector("[data-book-page]").textContent, "第 2 / 3 页", "上一页可用");
+  });
+  </script>
+</body>
+</html>

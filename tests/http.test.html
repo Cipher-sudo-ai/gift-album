@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>photoApi http 客户端契约测试</title>
+<link rel="stylesheet" href="../assets/css/tokens.css">
+<link rel="stylesheet" href="../assets/css/base.css">
+</head>
+<body>
+<h1>photoApi http 客户端契约测试</h1>
+<div id="out"></div>
+<script src="../assets/js/core/util.js"></script>
+<script src="../assets/js/core/photoApi.js"></script>
+<script src="harness.js"></script>
+<script>
+(function () {
+  "use strict";
+  var calls = [];
+  var queue = [];
+  var realFetch = window.fetch;
+
+  function jsonRes(status, body) {
+    return new Response(JSON.stringify(body), {
+      status: status,
+      headers: { "Content-Type": "application/json" }
+    });
+  }
+
+  /* stub fetch：按队列顺序应答，并记录每次请求；本测试页不允许真实网络 */
+  window.fetch = function (url, init) {
+    calls.push({ url: String(url), init: init });
+    var next = queue.shift();
+    if (!next) {
+      return Promise.resolve(jsonRes(503, { error: "测试页 fetch 队列为空: " + String(url) }));
+    }
+    return Promise.resolve(next());
+  };
+
+  function resetCalls() { calls.length = 0; }
+  function expectCall(i, method, pathPart) {
+    WBT.assert(calls[i], "缺少第 " + (i + 1) + " 次请求");
+    WBT.eq(calls[i].init.method, method);
+    WBT.assert(calls[i].url.indexOf(pathPart) >= 0, "URL 应含 " + pathPart + "，实际 " + calls[i].url);
+    WBT.eq(calls[i].init.credentials, "include", "应带凭证");
+    return calls[i];
+  }
+
+  var api = Album.photoApi.http("https://api.example.com/");
+
+  WBT.asyncTest("me 未登录/已登录", function (done, fail) {
+    resetCalls();
+    queue.push(function () { return jsonRes(200, { user: null }); });
+    queue.push(function () { return jsonRes(200, { user: { openid: "o1", nickname: "甲" } }); });
+    api.me().then(function (u) {
+      WBT.eq(u, null, "未登录应返回 null");
+      expectCall(0, "GET", "/api/me");
+      return api.me();
+    }).then(function (u) {
+      WBT.eq(u.openid, "o1");
+      done();
+    }).catch(fail);
+  });
+
+  WBT.asyncTest("loginUrl 编码 state", function (done, fail) {
+    resetCalls();
+    queue.push(function () { return jsonRes(200, { url: "https://open.weixin.qq.com/connect/qrconnect?...&state=a%2Fb#wechat_redirect" }); });
+    api.loginUrl("https://front/#/book").then(function (u) {
+      var call = expectCall(0, "GET", "/api/login/url?state=");
+      WBT.assert(call.url.indexOf(encodeURIComponent("https://front/#/book")) >= 0, "state 应编码");
+      WBT.assert(u.indexOf("qrconnect") >= 0, "返回微信地址");
+      done();
+    }).catch(fail);
+  });
+
+  WBT.asyncTest("logout POST", function (done, fail) {
+    resetCalls();
+    queue.push(function () { return jsonRes(200, { ok: true }); });
+    api.logout().then(function (r) {
+      expectCall(0, "POST", "/api/logout");
+      WBT.eq(r, null);
+      done();
+    }).catch(fail);
+  });
+
+  WBT.asyncTest("list 返回照片数组", function (done, fail) {
+    resetCalls();
+    queue.push(function () { return jsonRes(200, { photos: [{ id: "p1" }, { id: "p2" }] }); });
+    api.list().then(function (ps) {
+      expectCall(0, "GET", "/api/photos");
+      WBT.eq(ps.length, 2);
+      done();
+    }).catch(fail);
+  });
+
+  WBT.asyncTest("add 以 multipart 上传 file+meta", function (done, fail) {
+    resetCalls();
+    queue.push(function () { return jsonRes(201, { photo: { id: "p9", url: "https://api.example.com/api/photos/p9/file" } }); });
+    var blob = new Blob(["ABC"], { type: "image/jpeg" });
+    api.add({ name: "合影.jpg", width: 320, height: 240, sizeBytes: 3, addedAt: 1700000000000, posX: 0.2, posY: 0.3, blob: blob })
+      .then(function (p) {
+        var call = expectCall(0, "POST", "/api/photos");
+        var fd = call.init.body;
+        WBT.assert(fd instanceof FormData, "应传 FormData");
+        WBT.eq(fd.get("file").name, "合影.jpg");
+        WBT.eq(fd.get("file").type, "image/jpeg");
+        var meta = JSON.parse(fd.get("meta"));
+        WBT.eq(meta.name, "合影.jpg");
+        WBT.eq(meta.width, 320);
+        WBT.eq(meta.posX, 0.2);
+        WBT.eq(meta.posY, 0.3);
+        WBT.eq(meta.addedAt, 1700000000000);
+        WBT.eq(meta.blob, undefined, "meta 不应含 blob");
+        WBT.eq(p.id, "p9");
+        done();
+      }).catch(fail);
+  });
+
+  WBT.asyncTest("update 无文件走 JSON PATCH", function (done, fail) {
+    resetCalls();
+    queue.push(function () { return jsonRes(200, { photo: { id: "p9", posX: 0.8, posY: 0.1 } }); });
+    api.update("p9", { posX: 0.8, posY: 0.1 }).then(function (p) {
+      var call = expectCall(0, "PATCH", "/api/photos/p9");
+      WBT.eq(call.init.headers["Content-Type"], "application/json");
+      WBT.eq(JSON.parse(call.init.body).posX, 0.8);
+      WBT.eq(p.posX, 0.8);
+      done();
+    }).catch(fail);
+  });
+
+  WBT.asyncTest("update 带文件走 multipart PATCH", function (done, fail) {
+    resetCalls();
+    queue.push(function () { return jsonRes(200, { photo: { id: "p9", width: 640, updatedAt: 1 } }); });
+    var blob = new Blob(["NEW"], { type: "image/png" });
+    api.update("p9", { blob: blob, name: "新图.png", width: 640, height: 480 }).then(function (p) {
+      var call = expectCall(0, "PATCH", "/api/photos/p9");
+      var fd = call.init.body;
+      WBT.assert(fd instanceof FormData, "应传 FormData");
+      WBT.eq(fd.get("file").name, "新图.png");
+      var meta = JSON.parse(fd.get("meta"));
+      WBT.eq(meta.width, 640);
+      WBT.eq(meta.blob, undefined, "meta 不应含 blob");
+      WBT.eq(p.width, 640);
+      done();
+    }).catch(fail);
+  });
+
+  WBT.asyncTest("remove 走 DELETE", function (done, fail) {
+    resetCalls();
+    queue.push(function () { return jsonRes(200, { ok: true }); });
+    api.remove("p9").then(function (r) {
+      expectCall(0, "DELETE", "/api/photos/p9");
+      WBT.eq(r, null);
+      done();
+    }).catch(fail);
+  });
+
+  WBT.asyncTest("非 2xx 拒绝并携带错误信息与状态码", function (done, fail) {
+    resetCalls();
+    queue.push(function () { return jsonRes(401, { error: "未登录" }); });
+    api.list().then(function () {
+      WBT.assert(false, "不应成功");
+      done();
+    }).catch(function (e) {
+      WBT.eq(e.message, "未登录");
+      WBT.eq(e.status, 401);
+      done();
+    });
+  });
+
+  /* 收尾：还原 fetch，避免影响后续测试页 */
+  WBT.test("还原 fetch 桩", function () {
+    window.fetch = realFetch;
+    WBT.eq(window.fetch, realFetch);
+  });
+})();
+</script>
+</body>
+</html>

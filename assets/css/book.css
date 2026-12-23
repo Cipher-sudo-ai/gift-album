@@ -36,6 +36,44 @@
   opacity: 0.9;
 }
 
+/* 登录区（工具栏右侧） */
+.book-login {
+  letter-spacing: 0.06em;
+}
+
+.book-user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border: 1px solid rgba(242, 193, 78, 0.35);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.book-user-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.book-user-name {
+  font-size: 14px;
+  color: #f4e3b2;
+  max-width: 140px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.book-user-logout {
+  padding: 4px 10px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+
 .book-stage {
   position: relative;
   flex: 1;
@@ -119,12 +157,12 @@
 .book-page-cover, .book-page-single { border-radius: 12px; }
 
 .book-photo {
-  width: calc(100% - 44px);
-  height: calc(100% - 44px);
+  width: calc(100% - 64px);
+  height: calc(100% - 64px);
   object-fit: contain;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.04);
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.3);
+  background: transparent;
+  box-shadow: none;
 }
 
 /* 封面 / 封底 */
@@ -216,6 +254,46 @@
   font-size: 12px;
   letter-spacing: 0.1em;
   z-index: 6;
+}
+
+/* 自由摆放：管理模式拖动导入照片调整位置 */
+.book-photo-tools {
+  position: absolute;
+  top: 12px; right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 6;
+}
+.book-tool-move {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(26, 42, 74, 0.86);
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+.book-tool-move:hover { background: var(--accent); }
+.book-tool-crop {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(26, 42, 74, 0.86);
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+.book-tool-crop:hover { background: var(--gold-deep); }
+.book-photo.is-positioned {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.book-photo.is-moving {
+  cursor: grabbing;
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+  z-index: 5;
 }
 
 /* 空状态 */

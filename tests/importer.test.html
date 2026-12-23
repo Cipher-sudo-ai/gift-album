@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <title>importer.test</title>
   <script src="harness.js"></script>
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/base.css">
+  <link rel="stylesheet" href="../assets/css/importer.css">
   <script src="../assets/js/core/util.js"></script>
   <script src="../assets/js/core/compress.js"></script>
   <script src="../assets/js/pages/importer.js"></script>
@@ -72,6 +75,21 @@ WBT.asyncTest("导入小图保持原尺寸并生成导入记录", function (done
       WBT.eq(document.querySelector("[data-importer]"), null, "弹窗已关闭");
       done();
     });
+  });
+});
+
+WBT.asyncTest("缩略图完整显示且四周无黑边", function (done) {
+  makeFile(300, 900, "tall.png").then(function (f) {
+    var p = Album.pages.importer.open({});
+    var ov = document.querySelector("[data-importer]");
+    ov.__imp.addFiles([f]).then(function () {
+      var img = ov.querySelector(".importer-thumb");
+      var cs = getComputedStyle(img);
+      WBT.eq(cs.objectFit, "contain", "缩略图完整显示不裁切");
+      WBT.eq(cs.backgroundColor, "rgba(0, 0, 0, 0)", "缩略图背景透明无黑边");
+      ov.querySelector("[data-importer-cancel]").click();
+      return p;
+    }).then(function () { done(); });
   });
 });
 

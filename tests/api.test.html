@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>api.test</title>
+  <script src="./harness.js"></script>
+  <script src="../assets/js/core/util.js"></script>
+  <script src="../assets/js/core/store.js"></script>
+  <script src="../assets/js/core/catalog.js"></script>
+  <script src="../assets/js/core/photoApi.js"></script>
+</head>
+<body>
+  <script>
+  /* 每个用例独立：内存后端 + 清空会话 */
+  function fresh() {
+    try { localStorage.removeItem(Album.photoApi.SESSION_KEY); } catch (e) { /* ignore */ }
+    Album.store.use("memory");
+    Album.store.clear();
+    return Album.photoApi.mock();
+  }
+
+  function photo(name) {
+    return {
+      id: "t-" + name,
+      source: "imported",
+      name: name + ".jpg",
+      addedAt: Date.now(),
+      width: 100,
+      height: 80,
+      sizeBytes: 1024,
+      blob: null
+    };
+  }
+
+  WBT.asyncTest("初始未登录，me 为空", function (done) {
+    var api = fresh();
+    api.me().then(function (user) {
+      WBT.eq(user, null, "未登录用户为 null");
+      done();
+    }).catch(WBT.fail(done));
+  });
+
+  WBT.asyncTest("mock 登录后 me 返回账号信息", function (done) {
+    var api = fresh();
+    api.mockLogin("小美").then(function (user) {
+      WBT.assert(user.openid.indexOf("mock-") === 0, "openid 前缀");
+      WBT.eq(user.nickname, "小美");
+      WBT.assert(user.avatar && user.avatar.indexOf("data:image") === 0, "头像为 dataURL");
+      return api.me();
+    }).then(function (again) {
+      WBT.eq(again.nickname, "小美", "会话保持");
+      done();
+    }).catch(WBT.fail(done));
+  });
+
+  WBT.asyncTest("登录后 add/list/remove 基本流转", function (done) {
+    var api = fresh();
+    api.mockLogin("小明").then(function () {
+      return api.add(photo("a"));
+    }).then(function (rec) {
+      WBT.assert(rec.id, "add 返回 id");
+      WBT.eq(rec.posX, null, "默认位置为空");
+      return api.list();
+    }).then(function (list) {
+      WBT.eq(list.length, 1);
+      WBT.eq(list[0].name, "a.jpg");
+      return api.remove(list[0].id);
+    }).then(function () {
+      return api.list();
+    }).then(function (list) {
+      WBT.eq(list.length, 0, "删除后为空");
+      done();
+    }).catch(WBT.fail(done));
+  });
+
+  WBT.asyncTest("update 保存照片页内位置", function (done) {
+    var api = fresh();
+    api.mockLogin("测试").then(function () {
+      return api.add(photo("pos"));
+    }).then(function (rec) {
+      return api.update(rec.id, { posX: 0.25, posY: 0.4 });
+    }).then(function (upd) {
+      WBT.eq(upd.posX, 0.25);
+      WBT.eq(upd.posY, 0.4);
+      return api.list();
+    }).then(function (list) {
+      WBT.eq(list[0].posX, 0.25, "位置持久化");
+      WBT.eq(list[0].posY, 0.4);
+      done();
+    }).catch(WBT.fail(done));
+  });
+
+  WBT.asyncTest("不同账号照片互相隔离", function (done) {
+    var api = fresh();
+    api.mockLogin("账号A").then(function () {
+      return api.add(photo("only-a"));
+    }).then(function () {
+      return api.logout();
+    }).then(function () {
+      return api.mockLogin("账号B");
+    }).then(function () {
+      return api.list();
+    }).then(function (bList) {
+      WBT.eq(bList.length, 0, "B 看不到 A 的照片");
+      return api.logout();
+    }).then(function () {
+      return api.mockLogin("账号A");
+    }).then(function () {
+      return api.list();
+    }).then(function (aList) {
+      WBT.eq(aList.length, 1, "重新登录 A 照片恢复");
+      done();
+    }).catch(WBT.fail(done));
+  });
+
+  WBT.asyncTest("退出登录后 me 为空", function (done) {
+    var api = fresh();
+    api.mockLogin("路人").then(function () {
+      return api.logout();
+    }).then(function () {
+      return api.me();
+    }).then(function (user) {
+      WBT.eq(user, null);
+      done();
+    }).catch(WBT.fail(done));
+  });
+
+  WBT.asyncTest("update 不存在的照片被拒绝", function (done) {
+    var api = fresh();
+    api.mockLogin("查无").then(function () {
+      return api.update("no-such-id", { posX: 0.1 });
+    }).then(function () {
+      WBT.assert(false, "应当拒绝");
+      done();
+    }).catch(function (e) {
+      WBT.assert(e && /not found/.test(String(e.message || e)), "报 not found 错误");
+      done();
+    });
+  });
+  </script>
+</body>
+</html>

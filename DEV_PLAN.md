@@ -140,3 +140,42 @@ E:\相册APP\
 | 拖拽事件在 headless 中不稳定 | 合成 PointerEvent/MouseEvent 序列，断言状态而非像素 |
 | 大图导入拖慢/超配额 | Canvas 压缩 + 写前容量检查（store.estimate） |
 | GitHub 网络需绕过失效代理 | git `-c http.proxy=`；gh `NO_PROXY=*`（旧项目已验证） |
+
+---
+
+## 6. v2 批次（账号与云端 + 照片编辑，2026-12-23）
+
+前提（用户已确认）：Cloudflare Workers + R2；未登录可看打包照片；AppID 占位、部署前替换；AppSecret 只进 Worker secrets。
+
+### v2-1 照片云端 API 抽象（photoApi）
+- 产出：`assets/js/core/photoApi.js` —— `mock`（localStorage 会话 + Album.store 照片）与 `http`（Worker fetch）两实现，接口：`me / mockLogin / logout / list / add / update / remove`；`app.js` 改造为 API 驱动（guest=打包照片，登录后合并账号照片）；`catalog.merge` 支持 `posX/posY` 透传。
+- 测试：`tests/api.test.html`（mock：登录/登出状态、CRUD、按账号隔离、位置字段持久化）。
+
+### v2-2 登录 UI
+- 产出：book 工具栏「登录」/头像昵称/「退出」；登录弹窗（mock：昵称+头像色；http：微信二维码地址/跳转）；未登录点「＋」先弹登录；登录/登出后刷新照片列表。
+- 测试：`tests/auth.test.html`（mock 登录后工具栏变化、未登录导入被拦截、退出后照片隐藏）。
+
+### v2-3 不贴边 / 无黑边
+- 产出：书页照片四周内边距加大；`.book-photo` 背景透明、深阴影改柔和浅阴影；导入缩略图 `contain` + 透明底；裁剪画布透明底。
+- 测试：book.test / importer.test 增 computed style 断言（padding 下限、background 透明、object-fit）。
+
+### v2-4 页内自由摆放
+- 产出：管理模式导入照片出现「移动」标记；拖拽照片在页内移动（限制不出页）；松手写 `posX/posY`（相对页百分比）经 API 保存；管理模式禁用翻页拖拽避免冲突；打包照片不可移动。
+- 测试：`tests/position.test.html`（拖拽改位置且不越界、保存回调、打包照片无移动标记、管理模式翻页热区仍可用）。
+
+### v2-5 裁剪
+- 产出：`assets/js/pages/cropper.js`（canvas 裁剪弹窗：拖动选框、确定后输出 JPEG Blob）；管理模式导入照片「裁剪」入口；确认后经 API 覆盖原图并刷新。
+- 测试：`tests/cropper.test.html`（选框尺寸、确认生成新尺寸 Blob、取消不变、mock API 覆盖调用）。
+
+### v2-6 Cloudflare Worker 后端 ✅ 完成
+- 产出（实际实现与计划略有出入，以实际为准）：
+  - `backend/worker.js`（ES module，单文件）：`/api/me`、`/api/login/url`（qrconnect，AppID 占位返回 503）、`/api/oauth/callback`（code→openid→userinfo→会话 KV→302 回 state）、`/api/logout`、`/api/photos` GET/POST（multipart file+meta）、`/api/photos/:id` PATCH（JSON 或 multipart 换文件）/DELETE、`/api/photos/:id/file` GET（`<img>` 带 Cookie 读取 R2）；会话 Cookie `album_session`（HttpOnly、SameSite=Lax、30 天）；照片元数据 KV `user:<openid>`、文件 R2 `openid/照片id`；CORS 白名单 `ALLOWED_ORIGINS`；未配置 AppID 时登录接口返回 503 提示。
+  - `backend/wrangler.toml`（KV/R2 绑定、WECHAT_APPID 占位、ALLOWED_ORIGINS）、`backend/README.md`（部署步骤：wrangler login、KV namespace、R2 bucket、secret put WECHAT_SECRET、微信开放平台回调域）。
+- 测试：`tests/worker.test.html`（19 例：假 KV/R2 + stub 微信 fetch；会话流转、登录回调、照片 CRUD、账号隔离、CORS、占位 AppID 503；注：浏览器按规范不暴露 Set-Cookie 响应头，改为断言会话 KV 写入 + cookieString 格式单测）；`tests/http.test.html`（10 例：前端 http 客户端请求形状/契约，stub fetch 不触网）。
+
+### v2-7 集成回归与交付（进行中）
+- 已完成：全量回归 104/104（api 7、book 17、core 13、crop 6、gift 5、http 10、importer 9、integration 13、position 5、worker 19）；README 更新（云模式、功能与测试说明）。
+- 剩余：PRD/DECISIONS 同步、Git 提交推送、Pages 部署验证。
+- AC：19~28 + 全量旧 AC 回归。
+
+**估算**：7 个批次，约 24~30 小时工作量。测试总规模从 51 例扩至 104 例（v2-1..v2-6 均已完成并通过测试）。

@@ -15,12 +15,24 @@
   <script>window.ALBUM_STORE_BACKEND = "memory";</script>
   <script>window.ALBUM_NO_AUTOBOOT = true;</script>
   <script>window.ALBUM_FORCE_WIDE = true;</script>
+  <script>
+    window.__errors = [];
+    window.addEventListener("error", function (e) {
+      window.__errors.push((e.message || "error") + " @ " + (e.filename || "") + ":" + (e.lineno || ""));
+    });
+    window.addEventListener("unhandledrejection", function (e) {
+      window.__errors.push("unhandledrejection: " + (e.reason && (e.reason.message || e.reason)));
+    });
+  </script>
   <script src="../assets/js/core/store.js"></script>
   <script src="../assets/js/core/catalog.js"></script>
   <script src="../assets/js/core/compress.js"></script>
+  <script src="../assets/js/core/photoApi.js"></script>
   <script src="../assets/js/pages/gift.js"></script>
   <script src="../assets/js/pages/book.js"></script>
   <script src="../assets/js/pages/importer.js"></script>
+  <script src="../assets/js/pages/auth.js"></script>
+  <script src="../assets/js/pages/cropper.js"></script>
   <script src="../assets/js/app.js"></script>
 </head>
 <body>
@@ -38,47 +50,158 @@ function makeFile(w, h, name) {
   });
 }
 
+function loginAs(nick) {
+  document.querySelector("[data-book-login]").click();
+  var input = document.querySelector("[data-auth-nick]");
+  WBT.assert(input, "应出现登录弹窗");
+  input.value = nick;
+  document.querySelector("[data-auth-go]").click();
+  return new Promise(function (res) { setTimeout(res, 200); });
+}
+
+function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+
+/* 轮询直到条件成立或超时；条件可返回 Promise */
+function poll(cond, maxMs, stepMs) {
+  var start = Date.now();
+  var step = stepMs || 100;
+  return new Promise(function (res, rej) {
+    (function tick() {
+      var r;
+      try { r = cond(); } catch (e) { return rej(e); }
+      Promise.resolve(r).then(function (ok) {
+        if (ok) return res(true);
+        if (Date.now() - start >= (maxMs || 5000)) return rej(new Error("轮询超时"));
+        setTimeout(tick, step);
+      }, rej);
+    })();
+  });
+}
+
 WBT.test("启动后显示礼盒首页", function () {
+  try { localStorage.removeItem(Album.photoApi.SESSION_KEY); } catch (e) { /* ignore */ }
+  Album.store.use("memory");
+  Album.store.clear();
   Album.app.boot();
   WBT.assert(document.querySelector("[data-gift-box]"), "应有礼盒");
   WBT.assert(document.querySelector("[data-gift-title]"), "应有标题");
 });
 
-WBT.asyncTest("开盒进入翻页书：打包照片就位", function (done) {
+WBT.asyncTest("开盒进入翻页书：打包照片就位（访客可见）", function (done) {
   document.querySelector("[data-gift-box]").click();
   document.querySelector("[data-gift-skip]").click();
   setTimeout(function () {
     WBT.eq(Album.app.state.view, "book", "视图应为翻页书");
+    WBT.eq(Album.app.state.user, null, "未登录访客");
     var info = document.querySelector("[data-book-page]");
     WBT.contains(info.textContent, "第 1 / 4 页", "4 张打包照片 = 封面+2对开+封底");
     WBT.eq(document.querySelectorAll("[data-book-photo]").length, 0, "封面无照片");
     Album.app._book.goTo(1);
     WBT.eq(document.querySelectorAll("[data-book-photo]").length, 2, "第一对开 2 张");
+    WBT.assert(document.querySelector("[data-book-login]"), "访客工具栏有登录入口");
     Album.app._book.goTo(0);
     done();
   }, 200);
 });
 
-WBT.asyncTest("导入照片追加到相册并持久化", function (done) {
+WBT.test("未登录点「＋」先弹登录，不直接进导入", function () {
+  document.querySelector("[data-book-add]").click();
+  WBT.assert(document.querySelector("[data-auth-modal]"), "应弹登录弹窗");
+  WBT.eq(document.querySelector("[data-importer]"), null, "不应直接进导入");
+  document.querySelector("[data-auth-close]").click();
+  WBT.eq(document.querySelector("[data-auth-modal]"), null, "关闭登录弹窗");
+});
+
+WBT.asyncTest("登录后工具栏显示账号昵称", function (done) {
+  loginAs("集成测试").then(function () {
+    WBT.eq(Album.app.state.user.nickname, "集成测试");
+    WBT.assert(document.querySelector("[data-book-user]"), "应有用户区");
+    WBT.eq(document.querySelector("[data-book-nick]").textContent, "集成测试");
+    WBT.eq(document.querySelector("[data-book-login]"), null, "登录入口消失");
+    done();
+  });
+});
+
+WBT.asyncTest("导入照片追加到相册并持久化（按账号）", function (done) {
   makeFile(320, 240, "memo.png").then(function (f) {
-    Album.app._book.goTo(Album.app._book.spreads ? 1 : 1);
-    Album.app._book.setManage(false);
-    Album.app.showBook();
     document.querySelector("[data-book-add]").click();
     var ov = document.querySelector("[data-importer]");
+    WBT.assert(ov, "已登录直接进导入");
     ov.__imp.addFiles([f]).then(function () {
       ov.querySelector("[data-importer-ok]").click();
-      return new Promise(function (res) { setTimeout(res, 300); });
+      return wait(300);
     }).then(function () {
       return Album.store.list();
     }).then(function (photos) {
       WBT.eq(photos.length, 1, "store 中应有 1 张导入照片");
       WBT.eq(photos[0].source, "imported");
+      WBT.eq(photos[0].owner, Album.app.state.user.openid, "照片归属当前账号");
       WBT.eq(Album.app.state.photos.length, 5, "合并后 5 张");
       var info = document.querySelector("[data-book-page]");
       WBT.contains(info.textContent, "第 1 / 5 页", "5 张 = 封面+2对开+单页+封底");
       done();
     });
+  });
+});
+
+WBT.asyncTest("管理模式裁剪导入照片并覆盖原图", function (done) {
+  Album.app._book.setManage(true);
+  var idx = 0;
+  var cropBtn = null;
+  while (!cropBtn && idx < 6) {
+    var btns = document.querySelectorAll("[data-book-crop]");
+    if (btns.length) cropBtn = btns[0];
+    else { Album.app._book.goTo(idx + 1); idx++; }
+  }
+  WBT.assert(cropBtn, "应找到导入照片裁剪按钮");
+  cropBtn.click();
+  WBT.assert(document.querySelector("[data-cropper]"), "应打开裁剪弹窗");
+  var before = null;
+  /* 等裁剪图解码完成并初始化选框（headless 解码较慢，轮询最多 4s） */
+  poll(function () {
+    var box = document.querySelector("[data-cropper-box]");
+    var im = document.querySelector("[data-cropper-img]");
+    return !!(box && im && box.style.width === "256px" &&
+      im.clientWidth === 320 && im.naturalWidth === 320);
+  }, 4000, 120).then(function () {
+    return Album.store.list();
+  }).then(function (photos) {
+    before = photos[0];
+    document.querySelector("[data-cropper-ok]").click();
+    /* 等裁剪结果写回 store（toBlob+update 均为异步，轮询最多 8s） */
+    return poll(function () {
+      return Album.store.list().then(function (ps) {
+        return ps.length === 1 && ps[0].updatedAt > before.updatedAt;
+      });
+    }, 8000, 150);
+  }).then(function () {
+    return Album.store.list();
+  }).then(function (photos) {
+    WBT.eq(photos.length, 1, "仍是 1 张");
+    var p = photos[0];
+    WBT.eq(p.blob.type, "image/jpeg", "裁剪后输出 JPEG");
+    WBT.eq(p.width, 256, "宽为选区 80%（updatedAt " + (p.updatedAt > before.updatedAt) + "）");
+    WBT.eq(p.height, 192, "高为选区 80%");
+    WBT.assert(p.updatedAt > before.updatedAt, "updatedAt 已更新");
+    WBT.eq(p.sizeBytes, p.blob.size, "sizeBytes 与 Blob 一致");
+    WBT.eq(document.querySelector("[data-cropper]"), null, "裁剪弹窗已关闭");
+    WBT.eq(Album.app.state.photos.length, 5, "仍是 5 张");
+    var imp = Album.app.state.photos.filter(function (x) { return x.source === "imported"; })[0];
+    WBT.assert(imp && imp.updatedAt > before.updatedAt, "书内照片已刷新");
+    done();
+  }).catch(WBT.fail(done));
+});
+
+WBT.asyncTest("退出登录账号照片隐藏，重新登录恢复", function (done) {
+  document.querySelector("[data-book-logout]").click();
+  wait(250).then(function () {
+    WBT.eq(Album.app.state.user, null, "已退出");
+    WBT.eq(Album.app.state.photos.length, 4, "账号照片隐藏，只剩打包 4 张");
+    WBT.assert(document.querySelector("[data-book-login]"), "登录入口恢复");
+    return loginAs("集成测试");
+  }).then(function () {
+    WBT.eq(Album.app.state.photos.length, 5, "重新登录照片恢复");
+    done();
   });
 });
 
@@ -103,7 +226,7 @@ WBT.asyncTest("管理模式删除导入照片需确认", function (done) {
     WBT.assert(d2, "删除按钮仍在");
     d2.click();
     document.querySelector("[data-confirm-ok]").click();
-    return new Promise(function (res) { setTimeout(res, 300); });
+    return wait(300);
   }).then(function () {
     return Album.store.list();
   }).then(function (photos) {

@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Worker 后端单元测试</title>
+<link rel="stylesheet" href="../assets/css/tokens.css">
+<link rel="stylesheet" href="../assets/css/base.css">
+</head>
+<body>
+<h1>Worker 后端单元测试</h1>
+<div id="out"></div>
+<script src="../assets/js/core/util.js"></script>
+<script src="harness.js"></script>
+<script type="module">
+import {
+  parseCookie, makeSessionToken, photoKey, buildLoginUrl, corsHeaders, handleRequest, cookieString
+} from "../backend/worker.js";
+
+/* ---------- 假依赖 ---------- */
+function fakeKV() {
+  var map = {};
+  return {
+    _map: map,
+    async get(k, type) {
+      var v = map[k];
+      if (v === undefined) return null;
+      if (type === "json" && typeof v === "string") {
+        try { return JSON.parse(v); } catch (e) { return v; }
+      }
+      return v;
+    },
+    async put(k, v) { map[k] = v; },
+    async delete(k) { delete map[k]; }
+  };
+}
+function fakeR2() {
+  var objs = {};
+  return {
+    _objs: objs,
+    async put(k, v, opts) { objs[k] = { body: v, httpMetadata: (opts && opts.httpMetadata) || {} }; },
+    async get(k) { return objs[k] || null; },
+    async delete(k) { delete objs[k]; }
+  };
+}
+
+var kv = fakeKV();
+var r2 = fakeR2();
+var ENV = {
+  KV: kv,
+  PHOTOS: r2,
+  WECHAT_APPID: "<微信开放平台AppID>",
+  ALLOWED_ORIGINS: "http://127.0.0.1:8000,https://cipher-sudo-ai.github.io"
+};
+
+/* 构造请求：浏览器里 Request 会静默丢弃 Cookie 头（被禁止的名字），
+   这里用垫片把 Cookie 透传给 worker 的 request.headers.get("Cookie") */
+function req(path, init) {
+  var r = new Request("https://api.example.com" + path, init);
+  var cookie = (init && init.headers && init.headers.Cookie) || null;
+  return {
+    method: r.method,
+    url: r.url,
+    headers: {
+      get: function (n) {
+        if (String(n).toLowerCase() === "cookie") return cookie;
+        return r.headers.get(n);
+      }
+    },
+    formData: function () { return r.formData(); },
+    json: function () { return r.json(); }
+  };
+}
+function addSession(token, openid, nickname) {
+  kv._map["session:" + token] = { openid: openid, nickname: nickname, avatar: "" };
+}
+/* KV 里存的是 JSON 字符串，取照片列表 */
+function photosOf(openid) {
+  var raw = kv._map["user:" + openid];
+  return raw ? JSON.parse(raw) : [];
+}
+
+/* stub 微信接口：指向 api.weixin.qq.com 的 fetch 返回假数据；
+   其余任何地址一律拒绝（本测试页不允许真实网络请求） */
+var wechatCalled = 0;
+globalThis.fetch = function (input, init) {
+  var u = String(input && input.url ? input.url : input);
+  if (u.indexOf("api.weixin.qq.com/sns/oauth2/access_token") >= 0) {
+    wechatCalled++;
+    return Promise.resolve(new Response(JSON.stringify({ access_token: "at-1", openid: "openid-wx-1" }), { status: 200 }));
+  }
+  if (u.indexOf("api.weixin.qq.com/sns/userinfo") >= 0) {
+    return Promise.resolve(new Response(JSON.stringify({ nickname: "微信小明", headimgurl: "https://x/1.jpg" }), { status: 200 }));
+  }
+  return Promise.resolve(new Response(JSON.stringify({ error: "测试页禁止真实网络请求: " + u }), { status: 503 }));
+};
+
+/* ---------- 纯函数 ---------- */
+
+WBT.test("parseCookie 解析与缺失", function () {
+  var h = "a=1; album_session=abc%20d; b=2";
+  WBT.eq(parseCookie(h, "album_session"), "abc d");
+  WBT.eq(parseCookie(h, "nope"), null);
+  WBT.eq(parseCookie(null, "album_session"), null);
+});
+
+WBT.test("makeSessionToken 64 位十六进制且唯一", function () {
+  var a = makeSessionToken(), b = makeSessionToken();
+  WBT.assert(/^[0-9a-f]{64}$/.test(a), "应为 64 位十六进制，实际 " + a);
+  WBT.assert(a !== b, "两次应不同");
+});
+
+WBT.test("photoKey 按 openid 隔离", function () {
+  WBT.eq(photoKey("o1", "p2"), "o1/p2");
+});
+
+WBT.test("buildLoginUrl 占位 AppID 返回 null", function () {
+  WBT.eq(buildLoginUrl("<微信开放平台AppID>", "https://x/cb", "st"), null);
+  WBT.eq(buildLoginUrl("", "https://x/cb", "st"), null);
+  var u = buildLoginUrl("wx123", "https://api.example.com/api/oauth/callback", "https://x/#/book");
+  WBT.assert(u.indexOf("open.weixin.qq.com/connect/qrconnect") >= 0, "应为微信扫码地址，实际 " + u);
+  WBT.assert(u.indexOf("appid=wx123") >= 0, "含 appid");
+  WBT.assert(u.indexOf("scope=snsapi_login") >= 0, "含 scope");
+  WBT.assert(u.indexOf(encodeURIComponent("https://api.example.com/api/oauth/callback")) >= 0, "含回调地址");
+});
+
+WBT.test("corsHeaders 白名单", function () {
+  var h = corsHeaders(ENV, "http://127.0.0.1:8000");
+  WBT.eq(h["Access-Control-Allow-Origin"], "http://127.0.0.1:8000");
+  WBT.eq(h["Access-Control-Allow-Credentials"], "true");
+  WBT.eq(corsHeaders(ENV, "https://evil.example.com"), null, "白名单外应无 CORS 头");
+});
+
+/* ---------- 会话与登录 ---------- */
+
+WBT.asyncTest("/api/me 未登录返回 null 用户", function (done, fail) {
+  handleRequest(req("/api/me"), ENV).then(function (res) {
+    return res.json();
+  }).then(function (d) {
+    WBT.eq(d.user, null);
+    done();
+  }).catch(fail);
+});
+
+WBT.test("cookieString 会话 Cookie 格式", function () {
+  var ck = cookieString("tok-1", 2592000);
+  WBT.assert(ck.indexOf("album_session=tok-1;") === 0, "应以名字开头，实际 " + ck);
+  WBT.assert(ck.indexOf("Path=/") >= 0 && ck.indexOf("HttpOnly") >= 0, "应含 Path/HttpOnly");
+  WBT.assert(ck.indexOf("SameSite=Lax") >= 0, "应含 SameSite=Lax");
+  WBT.assert(ck.indexOf("Max-Age=2592000") >= 0, "应含 Max-Age");
+  WBT.assert(ck.indexOf("Secure") >= 0, "应含 Secure");
+});
+
+WBT.asyncTest("登录回调：换码、种会话、/api/me 识别", function (done, fail) {
+  handleRequest(req("/api/oauth/callback?code=c1&state=" + encodeURIComponent("https://front.example/#/book")), ENV)
+    .then(function (res) {
+      WBT.eq(res.status, 302, "应 302 回跳");
+      WBT.eq(res.headers.get("Location"), "https://front.example/#/book");
+      WBT.assert(wechatCalled >= 1, "应调用微信接口");
+      /* 浏览器测试环境按规范不暴露 Set-Cookie 头，改为验证真实效果：会话已写入 KV */
+      var sessionKeys = Object.keys(kv._map).filter(function (k) { return k.indexOf("session:") === 0; });
+      WBT.eq(sessionKeys.length, 1, "应写入 1 条会话");
+      var token = sessionKeys[0].slice("session:".length);
+      return handleRequest(req("/api/me", { headers: { Cookie: "album_session=" + token } }), ENV);
+    })
+    .then(function (res) { return res.json(); })
+    .then(function (d) {
+      WBT.assert(d.user, "应识别登录用户");
+      WBT.eq(d.user.openid, "openid-wx-1");
+      WBT.eq(d.user.nickname, "微信小明");
+      done();
+    })
+    .catch(fail);
+});
+
+WBT.asyncTest("/api/login/url 占位 AppID 返回 503 提示", function (done, fail) {
+  handleRequest(req("/api/login/url?state=x"), ENV).then(function (res) {
+    return res.json().then(function (d) { return { s: res.status, d: d }; });
+  }).then(function (r) {
+    WBT.eq(r.s, 503, "未配置应 503");
+    WBT.assert(String(r.d.error).indexOf("AppID") >= 0, "应提示 AppID 未配置");
+    done();
+  }).catch(fail);
+});
+
+WBT.asyncTest("/api/login/url 配置后返回扫码地址", function (done, fail) {
+  var env2 = Object.assign({}, ENV, { WECHAT_APPID: "wx-ok-1" });
+  handleRequest(req("/api/login/url?state=" + encodeURIComponent("https://f/#/")), env2)
+    .then(function (res) { return res.json(); })
+    .then(function (d) {
+      WBT.assert(d.url && d.url.indexOf("qrconnect") >= 0, "应返回微信扫码 URL");
+      done();
+    }).catch(fail);
+});
+
+WBT.asyncTest("/api/logout 删除会话", function (done, fail) {
+  addSession("tok-out", "openid-out", "甲");
+  handleRequest(req("/api/logout", { method: "POST", headers: { Cookie: "album_session=tok-out" } }), ENV)
+    .then(function (res) {
+      WBT.assert(res.ok, "logout 应成功");
+      WBT.eq(kv._map["session:tok-out"], undefined, "会话应被删除");
+      done();
+    }).catch(fail);
+});
+
+/* ---------- 照片 CRUD（按 openid 隔离） ---------- */
+
+function meta(over) {
+  return Object.assign({ name: "合影.jpg", width: 320, height: 240, sizeBytes: 1024, posX: null, posY: null }, over || {});
+}
+function formData(fileName, type, metaObj) {
+  var fd = new FormData();
+  fd.append("file", new File(["IMG"], fileName, { type: type }));
+  fd.append("meta", JSON.stringify(metaObj));
+  return fd;
+}
+
+WBT.asyncTest("未登录访问照片接口 401", function (done, fail) {
+  handleRequest(req("/api/photos"), ENV).then(function (res) {
+    WBT.eq(res.status, 401);
+    done();
+  }).catch(fail);
+});
+
+WBT.asyncTest("上传照片写入 R2 与 KV 并返回记录", function (done, fail) {
+  addSession("tok-up", "openid-up", "乙");
+  var body = formData("合影.jpg", "image/jpeg", meta({ posX: 0.2, posY: 0.3 }));
+  handleRequest(req("/api/photos", { method: "POST", body: body, headers: { Cookie: "album_session=tok-up" } }), ENV)
+    .then(function (res) {
+      WBT.eq(res.status, 201, "上传应返回 201");
+      return res.json();
+    })
+    .then(function (d) {
+      WBT.assert(d.photo, "应返回 photo");
+      WBT.eq(d.photo.source, "imported");
+      WBT.eq(d.photo.name, "合影.jpg");
+      WBT.eq(d.photo.posX, 0.2);
+      WBT.eq(d.photo.posY, 0.3);
+      WBT.eq(d.photo.sizeBytes, 3, "文件 3 字节");
+      WBT.assert(d.photo.url.indexOf("/api/photos/" + d.photo.id + "/file") >= 0, "应含文件地址");
+      WBT.eq(photosOf("openid-up").length, 1, "KV 应有 1 条");
+      WBT.assert(r2._objs["openid-up/" + d.photo.id], "R2 应有对象");
+      lastPhotoId = d.photo.id;
+      done();
+    }).catch(fail);
+});
+
+var lastPhotoId = null;
+
+WBT.asyncTest("列表按账号隔离：另一个账号看不到", function (done, fail) {
+  addSession("tok-b", "openid-b", "丙");
+  handleRequest(req("/api/photos", { headers: { Cookie: "album_session=tok-b" } }), ENV)
+    .then(function (res) { return res.json(); })
+    .then(function (d) {
+      WBT.eq(d.photos.length, 0, "其他账号应看不到 openid-up 的照片");
+      done();
+    }).catch(fail);
+});
+
+WBT.asyncTest("PATCH JSON 更新位置字段", function (done, fail) {
+  handleRequest(req("/api/photos/" + lastPhotoId, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Cookie: "album_session=tok-up" },
+    body: JSON.stringify({ posX: 0.8, posY: 0.1 })
+  }), ENV).then(function (res) { return res.json(); })
+    .then(function (d) {
+      WBT.eq(d.photo.posX, 0.8);
+      WBT.eq(d.photo.posY, 0.1);
+      WBT.eq(photosOf("openid-up")[0].posX, 0.8, "KV 应已更新");
+      done();
+    }).catch(fail);
+});
+
+  WBT.asyncTest("PATCH multipart 替换文件", function (done, fail) {
+    var body = formData("新图.jpg", "image/jpeg", meta({ width: 640, height: 480 }));
+    handleRequest(req("/api/photos/" + lastPhotoId, {
+      method: "PATCH",
+      body: body,
+      headers: { Cookie: "album_session=tok-up" }
+    }), ENV).then(function (res) { return res.json(); })
+      .then(function (d) {
+        WBT.eq(d.photo.width, 640);
+        WBT.eq(d.photo.sizeBytes, 3, "新文件 3 字节");
+        WBT.assert(r2._objs["openid-up/" + lastPhotoId], "R2 对象应存在");
+        done();
+      }).catch(fail);
+  });
+
+WBT.asyncTest("GET 文件接口返回内容与类型", function (done, fail) {
+  handleRequest(req("/api/photos/" + lastPhotoId + "/file", { headers: { Cookie: "album_session=tok-up" } }), ENV)
+    .then(function (res) {
+      WBT.assert(res.ok, "应能取文件");
+      WBT.eq(res.headers.get("Content-Type"), "image/jpeg");
+      return res.text();
+    }).then(function (t) {
+      WBT.eq(t, "IMG", "内容一致");
+      done();
+    }).catch(fail);
+});
+
+WBT.asyncTest("删除照片同步清 KV 与 R2", function (done, fail) {
+  handleRequest(req("/api/photos/" + lastPhotoId, {
+    method: "DELETE",
+    headers: { Cookie: "album_session=tok-up" }
+  }), ENV).then(function (res) {
+    WBT.assert(res.ok, "删除应成功");
+    WBT.eq(photosOf("openid-up").length, 0, "KV 列表应清空");
+    WBT.eq(r2._objs["openid-up/" + lastPhotoId], undefined, "R2 对象应删除");
+    done();
+  }).catch(fail);
+});
+
+WBT.asyncTest("健康检查与 404", function (done, fail) {
+  handleRequest(req("/"), ENV).then(function (res) {
+    return res.json().then(function (d) { return { d: d, s: res.status }; });
+  }).then(function (r) {
+    WBT.eq(r.d.service, "gift-album-api");
+    return handleRequest(req("/api/nope"), ENV).then(function (res) {
+      WBT.eq(res.status, 404);
+      done();
+    });
+  }).catch(fail);
+});
+</script>
+</body>
+</html>

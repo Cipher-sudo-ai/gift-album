@@ -77,6 +77,20 @@
     WBT.assert(x.root.querySelector("[data-book-ribbon-bow]"), "宽屏丝带有蝴蝶结");
   });
 
+  WBT.test("照片不贴边且四周无黑边", function () {
+    var x = fresh(PK3);
+    x.inst.next();
+    var img = x.root.querySelector("[data-book-photo]");
+    var cs = getComputedStyle(img);
+    WBT.eq(cs.backgroundColor, "rgba(0, 0, 0, 0)", "照片背景透明");
+    WBT.eq(cs.boxShadow, "none", "无阴影黑边");
+    var page = x.root.querySelector(".book-page-l");
+    var pr = page.getBoundingClientRect();
+    var ir = img.getBoundingClientRect();
+    WBT.assert(pr.width - ir.width >= 56, "照片左右各留约 32px 边距，不贴边：" + (pr.width - ir.width));
+    WBT.assert(pr.height - ir.height >= 0, "照片不超出页高");
+  });
+
   WBT.test("窄屏单页：图片完整展示且丝带无蝴蝶结", function () {
     var x = fresh(PK3, { single: true });
     WBT.eq(x.root.classList.contains("single"), true, "单页模式类名");

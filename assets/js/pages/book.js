@@ -35,6 +35,7 @@
       spreads: Album.catalog.buildSpreads(opts.photos || []),
       index: 0,
       manage: false,
+      user: opts.user || null,
       turnMs: opts.instant ? 0 : 350,
       root: root,
       _urls: {},
@@ -51,9 +52,11 @@
 
     function imgSrc(photo) {
       if (photo.source === "packaged") return photo.file;
+      if (typeof photo.url === "string" && photo.url) return photo.url;
       if (!photo.blob) return "";
-      if (!inst._urls[photo.id]) inst._urls[photo.id] = URL.createObjectURL(photo.blob);
-      return inst._urls[photo.id];
+      var key = photo.id + ":" + (photo.updatedAt || "");
+      if (!inst._urls[key]) inst._urls[key] = URL.createObjectURL(photo.blob);
+      return inst._urls[key];
     }
 
     function paint() {
@@ -67,8 +70,24 @@
       var toolbar = u.el("div", { class: "book-toolbar" }, [
         u.el("button", { class: "btn-ghost", text: "‹ 返回礼盒", "data-book-back": "1" }),
         u.el("div", { class: "book-pageinfo", text: "第 " + (inst.index + 1) + " / " + mp.pages.length + " 页", "data-book-page": "1" }),
+        userChip(),
         u.el("button", { class: "btn-ghost", text: inst.manage ? "完成" : "管理", "data-book-manage": "1" })
       ]);
+
+      /* 登录区：未登录显示「微信登录」，登录后显示头像昵称与「退出」 */
+      function userChip() {
+        if (inst.user) {
+          return u.el("div", { class: "book-user", "data-book-user": "1" }, [
+            u.el("img", { src: inst.user.avatar || "", alt: "", class: "book-user-avatar", "data-book-avatar": "1" }),
+            u.el("span", { class: "book-user-name", text: inst.user.nickname || "微信用户", "data-book-nick": "1" }),
+            u.el("button", { class: "btn-ghost book-user-logout", text: "退出", "data-book-logout": "1" })
+          ]);
+        }
+        return u.el("button", {
+          class: "btn-ghost book-login", text: "微信登录",
+          "data-book-login": "1", title: "登录后导入你自己的照片"
+        });
+      }
 
       var areaEl = u.el("div", { class: "book-area", "data-book-area": "1" });
       var stage = u.el("div", { class: "book-stage" }, [
@@ -107,16 +126,34 @@
           page.classList.add("is-blank");
           page.appendChild(u.el("span", { class: "book-blank-note", text: "空白页" }));
         } else {
-          page.appendChild(u.el("img", {
-            src: imgSrc(photo), alt: photo.name || "照片", class: "book-photo",
+          var pos = (typeof photo.posX === "number" && typeof photo.posY === "number");
+          var imgEl = u.el("img", {
+            src: imgSrc(photo), alt: photo.name || "照片",
+            class: "book-photo" + (pos ? " is-positioned" : ""),
             "data-book-photo": photo.id
-          }));
+          });
+          imgEl.draggable = false;
+          if (pos) {
+            imgEl.style.left = (photo.posX * 100) + "%";
+            imgEl.style.top = (photo.posY * 100) + "%";
+          }
+          page.appendChild(imgEl);
           if (inst.manage) {
             if (photo.source === "imported") {
-              page.appendChild(u.el("button", {
-                class: "book-del", text: "×", title: "删除这张照片",
-                "data-book-del": photo.id
-              }));
+              page.appendChild(u.el("div", { class: "book-photo-tools" }, [
+                u.el("button", {
+                  class: "book-tool-move", text: "✥ 移动", title: "拖动照片调整位置",
+                  "data-book-move": photo.id
+                }),
+                u.el("button", {
+                  class: "book-tool-crop", text: "✂ 裁剪", title: "裁剪这张照片",
+                  "data-book-crop": photo.id
+                }),
+                u.el("button", {
+                  class: "book-del", text: "×", title: "删除这张照片",
+                  "data-book-del": photo.id
+                })
+              ]));
             } else {
               page.appendChild(u.el("span", {
                 class: "book-gift-badge", text: "🎁 礼物照片",
@@ -144,19 +181,35 @@
       } else if (spread.kind === "back") {
         areaEl.appendChild(pageNode("single", "back"));
       } else if (mp.single) {
-        areaEl.appendChild(pageNode("single", "photo", page.photo));
-        var sp = areaEl.lastElementChild;
-        attachDrag(sp, 1);
+        var sp = pageNode("single", "photo", page.photo);
+        areaEl.appendChild(sp);
+        if (inst.manage && page.photo && page.photo.source === "imported") {
+          attachMove(sp.querySelector("[data-book-photo]"), page.photo, sp);
+        } else {
+          attachDrag(sp, 1);
+        }
         areaEl.appendChild(ribbonNode(false));
       } else {
         areaEl.appendChild(u.el("div", { class: "book-stack book-stack-l" }));
         var pl = pageNode("l", "photo", spread.left);
         areaEl.appendChild(pl);
-        if (spread.left) attachDrag(pl, -1);
+        if (spread.left) {
+          if (inst.manage && spread.left.source === "imported") {
+            attachMove(pl.querySelector("[data-book-photo]"), spread.left, pl);
+          } else {
+            attachDrag(pl, -1);
+          }
+        }
         areaEl.appendChild(u.el("div", { class: "book-spine" }));
         var pr = pageNode("r", spread.right ? "photo" : "blank", spread.right);
         areaEl.appendChild(pr);
-        if (spread.right) attachDrag(pr, 1);
+        if (spread.right) {
+          if (inst.manage && spread.right.source === "imported") {
+            attachMove(pr.querySelector("[data-book-photo]"), spread.right, pr);
+          } else {
+            attachDrag(pr, 1);
+          }
+        }
         areaEl.appendChild(u.el("div", { class: "book-stack book-stack-r" }));
         areaEl.appendChild(ribbonNode(true));
       }
@@ -240,6 +293,38 @@
       return onDown;
     }
 
+    /* 管理模式：拖拽导入照片在书页内自由摆放，松手经 opts.onMovePhoto 保存 posX/posY */
+    function attachMove(img, photo, pageEl) {
+      function onDown(e) {
+        if (inst._destroyed) return;
+        if (e.pointerType && e.pointerType === "mouse" && e.button !== 0 && e.button !== undefined) return;
+        e.preventDefault();
+        e.stopPropagation();
+        var pr = pageEl.getBoundingClientRect();
+        if (!pr.width || !pr.height) return;
+        var startX = (typeof photo.posX === "number") ? photo.posX : 0.5;
+        var startY = (typeof photo.posY === "number") ? photo.posY : 0.5;
+        var downX = e.clientX, downY = e.clientY;
+        var curX = startX, curY = startY;
+        function onMove(ev) {
+          curX = u.clamp(startX + (ev.clientX - downX) / pr.width, 0.02, 0.98);
+          curY = u.clamp(startY + (ev.clientY - downY) / pr.height, 0.02, 0.98);
+          img.classList.add("is-positioned", "is-moving");
+          img.style.left = (curX * 100) + "%";
+          img.style.top = (curY * 100) + "%";
+        }
+        function onUp() {
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+          img.classList.remove("is-moving");
+          if (opts.onMovePhoto) opts.onMovePhoto(photo.id, curX, curY);
+        }
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+      }
+      u.on(img, "pointerdown", onDown);
+    }
+
     /* 删除确认弹窗：先确认，再走 opts.onDelete(id) */
     function confirmDelete(id, name) {
       var overlay = u.el("div", { class: "modal-overlay", "data-book-confirm": "1" });
@@ -278,11 +363,20 @@
       if (prev) u.on(prev, "click", function () { go(-1, -1); });
       if (next) u.on(next, "click", function () { go(1, 1); });
       if (add) u.on(add, "click", function () { if (opts.onAdd) opts.onAdd(); });
+      var login = rootEl.querySelector("[data-book-login]");
+      var logout = rootEl.querySelector("[data-book-logout]");
+      if (login) u.on(login, "click", function () { if (opts.onLogin) opts.onLogin(); });
+      if (logout) u.on(logout, "click", function () { if (opts.onLogout) opts.onLogout(); });
       rootEl.querySelectorAll("[data-book-del]").forEach(function (btn) {
         u.on(btn, "click", function () {
           var id = btn.getAttribute("data-book-del");
           var photo = inst.photos.filter(function (p) { return p.id === id; })[0];
           confirmDelete(id, photo ? photo.name : "");
+        });
+      });
+      rootEl.querySelectorAll("[data-book-crop]").forEach(function (btn) {
+        u.on(btn, "click", function () {
+          if (opts.onCrop) opts.onCrop(btn.getAttribute("data-book-crop"));
         });
       });
     }
@@ -301,6 +395,7 @@
     inst.prev = function () { go(-1, -1); };
     inst.goTo = function (i) { var mp = modePages(); inst.index = u.clamp(i, 0, mp.pages.length - 1); paint(); };
     inst.setManage = function (on) { inst.manage = !!on; paint(); };
+    inst.setUser = function (user) { inst.user = user || null; paint(); };
     inst.refresh = function (photos) {
       inst.photos = photos || [];
       inst.spreads = Album.catalog.buildSpreads(inst.photos);

@@ -90,9 +90,9 @@
 .importer-thumb {
   width: 48px;
   height: 48px;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 8px;
-  background: var(--bg);
+  background: transparent;
   flex: none;
 }
 
@@ -137,4 +137,49 @@
   font-size: 13px;
   padding: 4px 20px 0;
   word-break: break-all;
+}
+
+/* 登录弹窗（auth） */
+.auth-modal { width: min(420px, 100%); }
+
+.auth-body { padding: 4px 20px 16px; }
+
+.auth-tip {
+  color: var(--text-dim);
+  font-size: 13px;
+  margin: 2px 0 10px;
+}
+
+.auth-form { display: flex; flex-direction: column; gap: 10px; }
+
+.auth-input {
+  font-size: 15px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--bg-soft);
+  color: var(--text);
+}
+
+.auth-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+  border-color: transparent;
+}
+
+.auth-btn { width: 100%; padding: 11px; font-size: 15px; }
+
+.auth-note {
+  color: var(--text-dim);
+  font-size: 12px;
+  text-align: center;
+}
+
+.auth-qr { text-align: center; padding: 8px 0 4px; }
+
+.auth-qr a {
+  display: inline-block;
+  padding: 12px 26px;
+  font-size: 15px;
+  text-decoration: none;
 }

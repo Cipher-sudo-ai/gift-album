@@ -59,3 +59,23 @@
 - 决策（用户后续需求）：①左右热区内加 ◀ ▶ 三角符号提示；②照片 `object-fit: contain` 原比例完整展示，书页下方加丝带装饰连接照片（宽屏中间蝴蝶结、窄屏无结）；③拖拽翻页与切页过渡全部改为平移 + 渐显，去掉 `rotateY`/`perspective`/`--curl` 写实 3D。
 - 原因：用户明确要求「图片完整展示」「翻页效果不连贯，不做写实的翻页效果」；三角符号让热区可发现。拖拽翻页语义保留（横向拖动过阈值翻页、松手回弹），只换动画语言。
 - 实现要点：`attachDrag` 改为 `translateX` 平移（阈值 0.35，commit 150ms 后翻页）；`pageNext/pagePrev` 关键帧纯位移渐显；测试新增 4 例（三角提示、object-fit contain + 丝带、单页无蝴蝶结、无 perspective），book.test 16/16。测试页需要 `<link>` 引入真实 CSS 才能断言 computed style（初版没引 CSS 导致 objectFit 恒为 fill）。
+
+## 12. v2 云模式架构（用户确认：Cloudflare Workers + R2；未登录可看打包照片；AppID 占位）
+- 决策：`photoApi` 双实现——本地模式 `mock`（localStorage 会话 + Album.store，owner=openid 隔离）；配置 `window.ALBUM_API_BASE` 后走 `http`（Worker fetch，credentials: include）。
+- 原因：本地双击打开无后端可用，云模式是可选升级；mock 保证全部功能离线可测，http 与 Worker 契约一致。
+- 关键点：打包照片永远从 `images/` 读，导入照片才走账号/云端；未登录点「＋」先弹登录；登录/退出即时刷新照片列表。会话 Cookie `album_session`（HttpOnly、SameSite=Lax、30 天）；照片元数据 KV `user:<openid>`、文件 R2 `openid/照片id`；`/api/photos/:id/file` 让 `<img>` 带 Cookie 直读 R2。
+
+## 13. 页内自由摆放与裁剪（用户需求 4、5）
+- 决策：管理模式导入照片出现工具条（✥ 移动 / ✂ 裁剪 / × 删除）；拖动照片改 `posX/posY`（相对页百分比 0.02~0.98 钳制），松手经 API 保存；打包照片只有礼物标记、无工具。
+- 裁剪：`cropper.js` 弹窗（拖动选框四角手柄），确定输出 JPEG 0.9 Blob 经 `api.update({blob,width,height})` 覆盖原图并刷新（`imgSrc` 缓存键含 `updatedAt` 保证换图）。管理模式禁用翻页拖拽避免手势冲突。
+- 原因：照片摆放因人而异、相册照片常需裁掉多余边缘；覆盖而非新增，避免相册顺序被打乱。
+
+## 14. v2 测试契约：后端逻辑在浏览器单测（本机无 Node）
+- 决策：`worker.test.html` 直接 `import ../backend/worker.js`（ES module），注入假 KV/R2 + stub 全局 fetch（应答微信接口，其余地址 503 防真实网络）；`http.test.html` 用 stub fetch 验证前端 http 客户端请求形状。
+- 原因：本机没有 Node/npm，Worker 无法本地跑 wrangler dev；真实部署冒烟交给 `backend/README.md` 的 curl 清单人工执行。
+- 教训（测试环境的浏览器规范行为，非产品 bug）：① `new Request` 的 headers 初始化会静默丢弃禁止头 `Cookie` → 测试用请求垫片透传；② Chromium 按 Fetch 规范把 `Set-Cookie` 作为禁止响应头剥离 → 断言真实效果（会话 KV / 之后 /api/me），`cookieString` 单独单测格式；③ `harness.js` 曾把 `fail` 参数漏传，异步断言错误被吞、只剩超时 → 修复后错误信息可见。
+
+## 15. 头像与昵称（无后端时）
+- 决策：mock 登录昵称存 localStorage；头像用昵称首字符 + 循环色板（红/橙/金/绿/蓝/紫/粉/青）生成内联 SVG data URL，不做真实微信头像拉取。
+- 原因：第一版云模式未接微信用户资料回传前，先有可用外观；颜色循环保证不同账号视觉可区分。
+

@@ -1,0 +1,22 @@
+# 电子礼物相册 · Cloudflare Worker 配置
+# 部署步骤见同目录 README.md
+name = "gift-album-api"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# 微信开放平台「网站应用」AppID —— 部署前把占位值替换为真实 AppID
+[vars]
+WECHAT_APPID = "<微信开放平台AppID>"
+# 允许跨域访问的前端来源（逗号分隔，支持多个）：
+# 本地调试 origin 与 GitHub Pages 正式地址
+ALLOWED_ORIGINS = "http://127.0.0.1:8000,http://localhost:8000,https://<你的用户名>.github.io"
+
+# 会话与照片元数据：KV
+[[kv_namespaces]]
+binding = "KV"
+id = "<KV_NAMESPACE_ID>"
+
+# 照片文件：R2
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "gift-album-photos"

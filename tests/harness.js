@@ -51,15 +51,39 @@
         var t = queue.shift();
         try {
           if (t.async) {
-            var doneCalled = false;
             /* 10 秒真实时间超时：headless 虚拟时间会快进 setTimeout，必须用 Date.now() 判定真实经过 */
+            var ctx = { doneCalled: false, failed: false, error: null };
             var realStart = Date.now();
             var timer = null;
+            var doneFn = function done() {
+              if (ctx.doneCalled) return;
+              ctx.doneCalled = true;
+              clearTimeout(timer);
+              if (ctx.failed) {
+                failed = true;
+                report(false, t.name, ctx.error || new Error("异步用例失败"));
+              } else {
+                report(true, t.name);
+              }
+              next();
+            };
+            /* WBT.fail(done) → .catch 处理器：标记失败后触发 done */
+            self.fail = function (d) {
+              return function (e) {
+                var c = d && d._ctx;
+                if (c) {
+                  c.failed = true;
+                  c.error = e && e.message ? new Error(e.message) : new Error(String(e));
+                }
+                d();
+              };
+            };
+            doneFn._ctx = ctx;
             (function armTimeout() {
               timer = setTimeout(function () {
-                if (doneCalled) return;
+                if (ctx.doneCalled) return;
                 if (Date.now() - realStart >= 10000) {
-                  doneCalled = true;
+                  ctx.doneCalled = true;
                   failed = true;
                   report(false, t.name, new Error("异步用例超时（10s）"));
                   next();
@@ -69,15 +93,9 @@
               }, 250);
             })();
             try {
-              t.fn(function done() {
-                if (doneCalled) return;
-                doneCalled = true;
-                clearTimeout(timer);
-                report(true, t.name);
-                next();
-              });
+              t.fn(doneFn, self.fail(doneFn));
             } catch (e) {
-              if (!doneCalled) { doneCalled = true; clearTimeout(timer); failed = true; report(false, t.name, e); next(); }
+              if (!ctx.doneCalled) { ctx.doneCalled = true; clearTimeout(timer); failed = true; report(false, t.name, e); next(); }
             }
           } else {
             t.fn();

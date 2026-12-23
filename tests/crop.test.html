@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>crop.test</title>
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/base.css">
+  <link rel="stylesheet" href="../assets/css/importer.css">
+  <link rel="stylesheet" href="../assets/css/cropper.css">
+  <script src="./harness.js"></script>
+  <script src="../assets/js/core/util.js"></script>
+  <script src="../assets/js/pages/cropper.js"></script>
+</head>
+<body>
+  <div id="modal-root"></div>
+  <script>
+  var SRC = (function () {
+    var c = document.createElement("canvas");
+    c.width = 400; c.height = 300;
+    var g = c.getContext("2d");
+    g.fillStyle = "#cc3333"; g.fillRect(0, 0, 400, 300);
+    g.fillStyle = "#22aa66"; g.fillRect(100, 75, 200, 150);
+    return c.toDataURL("image/png");
+  })();
+
+  function cleanup() {
+    document.querySelectorAll("[data-cropper]").forEach(function (n) { n.remove(); });
+  }
+  function open() {
+    cleanup();
+    return Album.pages.cropper.open({ src: SRC });
+  }
+  function boxEl() { return document.querySelector("[data-cropper-box]"); }
+
+  WBT.asyncTest("打开弹窗：渲染图片、选框和默认 80% 选区", function (done) {
+    open();
+    setTimeout(function () {
+      WBT.assert(document.querySelector("[data-cropper]"), "弹窗已打开");
+      var im = document.querySelector("[data-cropper-img]");
+      WBT.assert(im, "有图片");
+      var b = boxEl();
+      WBT.assert(b, "有选框");
+      var w0 = Math.round(im.clientWidth * 0.8), h0 = Math.round(im.clientHeight * 0.8);
+      var x0 = Math.round(im.clientWidth * 0.1), y0 = Math.round(im.clientHeight * 0.1);
+      WBT.eq(b.style.width, w0 + "px", "默认宽 80%");
+      WBT.eq(b.style.height, h0 + "px", "默认高 80%");
+      WBT.eq(b.style.left, x0 + "px", "默认左 10%");
+      WBT.eq(b.style.top, y0 + "px", "默认上 10%");
+      document.querySelector("[data-cropper-cancel]").click();
+      done();
+    }, 150);
+  });
+
+  WBT.asyncTest("拖动选框整体移动并限制在图片内", function (done) {
+    open();
+    setTimeout(function () {
+      var im = document.querySelector("[data-cropper-img]");
+      var b = boxEl();
+      var w0 = Math.round(im.clientWidth * 0.8), h0 = Math.round(im.clientHeight * 0.8);
+      var r = b.getBoundingClientRect();
+      var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      b.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, clientX: cx, clientY: cy }));
+      window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: cx + 500, clientY: cy + 500 }));
+      window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: cx + 500, clientY: cy + 500 }));
+      WBT.eq(b.style.left, (im.clientWidth - w0) + "px", "右移封顶于图片右缘");
+      WBT.eq(b.style.top, (im.clientHeight - h0) + "px", "下移封顶于图片下缘");
+      b.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 2, clientX: cx + 500, clientY: cy + 500 }));
+      window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 2, clientX: cx - 500, clientY: cy - 500 }));
+      window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 2, clientX: cx - 500, clientY: cy - 500 }));
+      WBT.eq(b.style.left, "0px", "左移封顶于图片左缘");
+      WBT.eq(b.style.top, "0px", "上移封顶于图片上缘");
+      document.querySelector("[data-cropper-cancel]").click();
+      done();
+    }, 150);
+  });
+
+  WBT.asyncTest("拖动右下角调整大小", function (done) {
+    open();
+    setTimeout(function () {
+      var im = document.querySelector("[data-cropper-img]");
+      var b = boxEl();
+      var w0 = Math.round(im.clientWidth * 0.8), h0 = Math.round(im.clientHeight * 0.8);
+      var x0 = Math.round(im.clientWidth * 0.1), y0 = Math.round(im.clientHeight * 0.1);
+      var se = b.querySelector("[data-cropper-h='se']");
+      var r = se.getBoundingClientRect();
+      var cx = r.left + 6, cy = r.top + 6;
+      se.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, clientX: cx, clientY: cy }));
+      window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: cx + 20, clientY: cy + 15 }));
+      window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: cx + 20, clientY: cy + 15 }));
+      WBT.eq(b.style.width, (w0 + 20) + "px", "宽随拖动增大");
+      WBT.eq(b.style.height, (h0 + 15) + "px", "高随拖动增大");
+      WBT.eq(b.style.left, x0 + "px", "左缘不动");
+      WBT.eq(b.style.top, y0 + "px", "上缘不动");
+      document.querySelector("[data-cropper-cancel]").click();
+      done();
+    }, 150);
+  });
+
+  WBT.asyncTest("选框最小尺寸 24px", function (done) {
+    open();
+    setTimeout(function () {
+      var b = boxEl();
+      var se = b.querySelector("[data-cropper-h='se']");
+      var r = se.getBoundingClientRect();
+      var cx = r.left + 6, cy = r.top + 6;
+      se.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, clientX: cx, clientY: cy }));
+      window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: cx - 5000, clientY: cy - 5000 }));
+      window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: cx - 5000, clientY: cy - 5000 }));
+      WBT.eq(b.style.width, "24px", "宽不小于 24");
+      WBT.eq(b.style.height, "24px", "高不小于 24");
+      document.querySelector("[data-cropper-cancel]").click();
+      done();
+    }, 150);
+  });
+
+  WBT.asyncTest("确认裁剪输出 JPEG 且尺寸为选区大小", function (done) {
+    var p = open();
+    setTimeout(function () {
+      var im = document.querySelector("[data-cropper-img]");
+      var expW = Math.round(Math.round(im.clientWidth * 0.8) * 400 / im.clientWidth);
+      var expH = Math.round(Math.round(im.clientHeight * 0.8) * 300 / im.clientHeight);
+      document.querySelector("[data-cropper-ok]").click();
+      p.then(function (res) {
+        WBT.assert(res, "有裁剪结果");
+        WBT.eq(res.blob.type, "image/jpeg", "输出 JPEG");
+        WBT.eq(res.width, expW, "宽=选区宽");
+        WBT.eq(res.height, expH, "高=选区高");
+        WBT.assert(res.blob.size > 0, "Blob 非空");
+        WBT.eq(document.querySelector("[data-cropper]"), null, "弹窗已关闭");
+        done();
+      }).catch(WBT.fail(done));
+    }, 150);
+  });
+
+  WBT.asyncTest("取消与点遮罩关闭，均无输出", function (done) {
+    var p = open();
+    setTimeout(function () {
+      document.querySelector("[data-cropper]").click();
+      p.then(function (res) {
+        WBT.eq(res, null, "点遮罩返回 null");
+        var p2 = open();
+        setTimeout(function () {
+          document.querySelector("[data-cropper-cancel]").click();
+          p2.then(function (res2) {
+            WBT.eq(res2, null, "取消返回 null");
+            done();
+          }).catch(WBT.fail(done));
+        }, 150);
+      }).catch(WBT.fail(done));
+    }, 150);
+  });
+  </script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+/* 裁剪弹窗样式 */
+.cropper-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.42);
+  border-radius: 12px;
+  padding: 12px;
+  margin: 10px 0;
+  overflow: hidden;
+}
+.cropper-wrap {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+}
+.cropper-wrap img {
+  display: block;
+  max-width: min(680px, 78vw);
+  max-height: 52vh;
+}
+.cropper-box {
+  position: absolute;
+  border: 2px solid var(--accent);
+  background: rgba(255, 255, 255, 0.08);
+  cursor: move;
+  box-sizing: border-box;
+}
+.cropper-box::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.cropper-h {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: #fff;
+  border: 2px solid var(--accent);
+  border-radius: 2px;
+}
+.cropper-h[data-cropper-h="nw"] { left: -7px; top: -7px; cursor: nwse-resize; }
+.cropper-h[data-cropper-h="ne"] { right: -7px; top: -7px; cursor: nesw-resize; }
+.cropper-h[data-cropper-h="sw"] { left: -7px; bottom: -7px; cursor: nesw-resize; }
+.cropper-h[data-cropper-h="se"] { right: -7px; bottom: -7px; cursor: nwse-resize; }
+.cropper-modal { max-width: 760px; }
