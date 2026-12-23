@@ -1,4 +1,4 @@
-/* 礼盒首页 */
+/* 礼盒首页：蓝色 3D 礼盒 + 银白渐变丝带 + 滑动开盒 + 炫光礼花 */
 .gift-root {
   width: 100%;
   min-height: 100vh;
@@ -8,6 +8,13 @@
 }
 
 .gift-view {
+  --box-blue-1: #5fa8ff;
+  --box-blue-2: #2f72e6;
+  --box-blue-3: #143a86;
+  --box-blue-4: #0c2457;
+  --ribbon-silver-1: #ffffff;
+  --ribbon-silver-2: #d8dfee;
+  --ribbon-silver-3: #9aa7c2;
   position: relative;
   width: 100%;
   max-width: 720px;
@@ -23,51 +30,103 @@
   font-size: clamp(40px, 7vw, 64px);
   font-weight: 700;
   letter-spacing: 0.2em;
-  background: linear-gradient(120deg, var(--gold-2), var(--gold) 45%, var(--gold-deep));
+  background: linear-gradient(120deg, #f4f8ff, #9cc4ff 45%, #5b8def);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  color: var(--gold);
-  text-shadow: 0 4px 30px rgba(242, 193, 78, 0.25);
+  color: #9cc4ff;
+  text-shadow: 0 4px 30px rgba(120, 170, 255, 0.25);
   animation: giftTitleFloat 4s ease-in-out infinite;
 }
 
-/* 礼盒 */
+/* 礼盒（3D） */
 .gift-box-wrap {
   position: relative;
   width: 260px;
   height: 262px;
-  cursor: pointer;
+  cursor: grab;
+  perspective: 1000px;
+  transform-style: preserve-3d;
   animation: boxFloat 3.4s ease-in-out infinite;
   filter: drop-shadow(0 24px 40px rgba(0, 0, 0, 0.45));
+  touch-action: none;
+}
+.gift-box-wrap.dragging {
+  cursor: grabbing;
+  animation: none;
+  transform: translateY(calc(-1 * var(--lift, 0px)))
+    rotateY(calc(-12deg + var(--tilt, 0deg))) rotateX(6deg);
 }
 
+/* 盒盖：正面 + 左右侧面（挤出 3D） */
 .gift-lid {
   position: absolute;
   top: 0; left: -8px;
   width: 276px; height: 62px;
-  background: linear-gradient(180deg, var(--gold-2), var(--gold) 55%, var(--gold-deep));
+  background: linear-gradient(180deg, var(--box-blue-1), var(--box-blue-2) 55%, var(--box-blue-3));
   border-radius: 8px;
   z-index: 3;
+  transform-style: preserve-3d;
   transition: transform 0.65s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.5s ease;
 }
+.gift-lid::before,
+.gift-lid::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 56px; height: 100%;
+  background: linear-gradient(180deg, var(--box-blue-2), var(--box-blue-4));
+}
+.gift-lid::before {
+  left: 0;
+  transform: rotateY(90deg);
+  transform-origin: left center;
+}
+.gift-lid::after {
+  right: 0;
+  transform: rotateY(-90deg);
+  transform-origin: right center;
+}
 
+/* 盒身：正面 + 左右侧面 */
 .gift-body {
   position: absolute;
   top: 56px; left: 0;
   width: 260px; height: 206px;
-  background: linear-gradient(160deg, #d98c2b, var(--gold) 60%, #a86a15);
+  background: linear-gradient(160deg, var(--box-blue-2), var(--box-blue-3) 60%, var(--box-blue-4));
   border-radius: 0 0 12px 12px;
-  box-shadow: inset 0 14px 26px rgba(255, 255, 255, 0.22), inset 0 -18px 30px rgba(0, 0, 0, 0.22);
+  box-shadow: inset 0 14px 26px rgba(255, 255, 255, 0.22), inset 0 -18px 30px rgba(0, 0, 0, 0.28);
   z-index: 2;
+  transform-style: preserve-3d;
+}
+.gift-body::before,
+.gift-body::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 56px; height: 100%;
+  background: linear-gradient(160deg, var(--box-blue-3), var(--box-blue-4));
+}
+.gift-body::before {
+  left: 0;
+  transform: rotateY(90deg);
+  transform-origin: left center;
+}
+.gift-body::after {
+  right: 0;
+  transform: rotateY(-90deg);
+  transform-origin: right center;
+  border-radius: 0 0 12px 0;
 }
 
+/* 银白渐变丝带 */
 .gift-ribbon-v {
   position: absolute;
   top: 0; left: 50%;
   transform: translateX(-50%);
   width: 46px; height: 262px;
-  background: linear-gradient(90deg, #b43a3a, var(--ribbon) 50%, #b43a3a);
+  background: linear-gradient(90deg, var(--ribbon-silver-3), var(--ribbon-silver-2) 30%, var(--ribbon-silver-1) 50%, var(--ribbon-silver-2) 70%, var(--ribbon-silver-3));
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.35);
   z-index: 4;
   transition: transform 0.6s ease, opacity 0.5s ease;
 }
@@ -76,7 +135,7 @@
   position: absolute;
   top: 0; left: 0;
   width: 100%; height: 46px;
-  background: linear-gradient(180deg, #b43a3a, var(--ribbon) 50%, #b43a3a);
+  background: linear-gradient(180deg, var(--ribbon-silver-3), var(--ribbon-silver-2) 30%, var(--ribbon-silver-1) 50%, var(--ribbon-silver-2) 70%, var(--ribbon-silver-3));
   z-index: 3;
 }
 
@@ -91,17 +150,18 @@
 .bow-loop {
   position: absolute;
   width: 56px; height: 42px;
-  border: 10px solid var(--ribbon);
+  border: 10px solid var(--ribbon-silver-2);
   border-radius: 50%;
   background: transparent;
+  box-shadow: inset 0 0 8px rgba(255, 255, 255, 0.7);
 }
-.bow-loop-l { left: -52px; border-right-color: #b43a3a; }
-.bow-loop-r { right: -52px; border-left-color: #b43a3a; }
+.bow-loop-l { left: -52px; border-right-color: var(--ribbon-silver-3); }
+.bow-loop-r { right: -52px; border-left-color: var(--ribbon-silver-3); }
 .bow-knot {
   position: absolute;
   left: -16px; top: -10px;
   width: 32px; height: 30px;
-  background: var(--ribbon);
+  background: linear-gradient(135deg, var(--ribbon-silver-1), var(--ribbon-silver-3));
   border-radius: 6px;
   box-shadow: inset 0 -6px 10px rgba(0, 0, 0, 0.25);
 }
@@ -109,7 +169,7 @@
 .gift-hint {
   font-size: 17px;
   letter-spacing: 0.35em;
-  color: var(--gold-2);
+  color: #cfe3ff;
   opacity: 0.85;
   animation: hintBlink 1.8s ease-in-out infinite;
   user-select: none;
@@ -123,28 +183,74 @@
   border-radius: 999px;
   font-size: 15px;
   letter-spacing: 0.12em;
-  color: var(--gold-2);
-  border: 1px solid rgba(242, 193, 78, 0.5);
+  color: #cfe3ff;
+  border: 1px solid rgba(140, 180, 255, 0.5);
   background: rgba(255, 255, 255, 0.06);
   transition: background 0.2s ease;
 }
 .gift-skip:hover { background: rgba(255, 255, 255, 0.14); }
 
-/* 漂浮光点 */
+/* 漂浮光点（蓝白） */
 .gift-sparkles { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
 .gift-sparkle {
   position: absolute;
   width: 5px; height: 5px;
   border-radius: 50%;
-  background: var(--gold-2);
-  box-shadow: 0 0 10px 2px rgba(242, 193, 78, 0.7);
+  background: #d9e9ff;
+  box-shadow: 0 0 10px 2px rgba(160, 200, 255, 0.7);
   opacity: 0;
   animation: sparkleFloat 4s ease-in-out infinite;
 }
 
+/* 炫光 */
+.gift-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.95), rgba(130, 185, 255, 0.5) 34%, transparent 70%);
+  animation: glowFlash 0.95s ease-out forwards;
+}
+.gift-glare {
+  position: absolute;
+  left: 50%; top: 42%;
+  width: 620px; height: 620px;
+  margin: -310px 0 0 -310px;
+  z-index: 7;
+  pointer-events: none;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg,
+    transparent 0deg, transparent 300deg,
+    rgba(255, 255, 255, 0.65) 330deg,
+    rgba(200, 225, 255, 0.25) 345deg,
+    transparent 360deg);
+  -webkit-mask-image: radial-gradient(circle, transparent 42%, #000 60%);
+  mask-image: radial-gradient(circle, transparent 42%, #000 60%);
+  animation: glareSweep 1.1s linear forwards;
+}
+
+/* 🎉 礼花 */
+.gift-confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  overflow: hidden;
+}
+.gift-confetti-p {
+  position: absolute;
+  top: -8%;
+  display: inline-block;
+  opacity: 0;
+  will-change: transform, opacity;
+  animation-name: confettiFall;
+  animation-timing-function: cubic-bezier(0.2, 0.6, 0.35, 1);
+  animation-fill-mode: forwards;
+}
+
 /* 开盒动画 */
 .gift-view.opening .gift-lid {
-  transform: translateY(-150px) rotate(-10deg) scale(1.06);
+  transform: translateY(-150px) rotateX(-24deg) rotateZ(-10deg) scale(1.06);
   opacity: 0.9;
 }
 .gift-view.opening .gift-ribbon-v {
@@ -164,8 +270,8 @@
 }
 
 @keyframes boxFloat {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-12px); }
+  0%, 100% { transform: translateY(0) rotateY(-12deg) rotateX(6deg); }
+  50% { transform: translateY(-12px) rotateY(-15deg) rotateX(3deg); }
 }
 @keyframes giftTitleFloat {
   0%, 100% { transform: translateY(0); }
@@ -184,5 +290,23 @@
   100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.4); }
 }
 @keyframes bodyGlow {
-  to { filter: brightness(1.25); }
+  to { filter: brightness(1.3); }
+}
+@keyframes glowFlash {
+  0% { opacity: 0; transform: scale(0.5); }
+  30% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.15); }
+}
+@keyframes glareSweep {
+  0% { transform: rotate(0deg) scale(0.6); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: rotate(360deg) scale(1.1); opacity: 0; }
+}
+@keyframes confettiFall {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0deg); }
+  80% { opacity: 1; }
+  100% {
+    opacity: 0;
+    transform: translate(var(--cx, 0px), var(--cy, 260px)) rotate(var(--cr, 360deg));
+  }
 }

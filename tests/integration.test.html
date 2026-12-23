@@ -88,7 +88,10 @@ WBT.test("启动后显示礼盒首页", function () {
 });
 
 WBT.asyncTest("开盒进入翻页书：打包照片就位（访客可见）", function (done) {
-  document.querySelector("[data-gift-box]").click();
+  var box = document.querySelector("[data-gift-box]");
+  box.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, clientX: 200, clientY: 500 }));
+  box.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 200, clientY: 428 }));
+  box.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: 200, clientY: 428 }));
   document.querySelector("[data-gift-skip]").click();
   setTimeout(function () {
     WBT.eq(Album.app.state.view, "book", "视图应为翻页书");

@@ -179,3 +179,24 @@ E:\相册APP\
 - AC：19~28 + 全量旧 AC 回归。
 
 **估算**：7 个批次，约 24~30 小时工作量。测试总规模从 51 例扩至 104 例（v2-1..v2-6 均已完成并通过测试）。
+
+---
+
+## 7. v3 批次（视觉与交互美化，2026-12-23，用户提出 5 条）
+
+### v3-1 滑动开盒 + 炫光礼花 ✅ 完成
+- 产出：`gift.js` 重构——开盒改为 pointer 手势：在礼盒上按下并**向上滑 ≥60px** 触发开盒（拖动过程礼盒随手上浮/倾斜，不足阈值松手回弹）；**点击礼盒不再开盒**；开盒时动态插入炫光（径向白光 `gift-flash` + 旋转光扫 `gift-glare`）与 🎉 礼花（26 个 emoji 粒子 `gift-confetti`，随机方向/旋转/延迟飞散后自清理）；`destroy()` 完整解绑窗口手势监听。
+- 测试：`gift.test.html` 重写（新增 PointerEvent 滑动辅助函数）：滑动开盒/点击不开盒/不足阈值回弹/连续滑动只触发一次/动画结束与跳过仍生效/炫光与礼花元素断言。11 例全过；`integration.test.html` 的开盒步骤同步改为滑动手势。
+
+### v3-2 蓝色 3D 礼盒 + 银白丝带 ✅ 完成
+- 产出：`gift.css` 重写——礼盒改蓝色系渐变（#5fa8ff→#2f72e6→#143a86），容器 `perspective:1000px`，盒盖/盒身用 `::before/::after` 挤出左右侧面（rotateY ±90°），默认 `rotateY(-12°) rotateX(6°)` 悬浮；竖/横丝带与蝴蝶结改银白渐变（白/浅银灰/深银灰）；光点改蓝白色调。
+- 测试：gift.test 增 3 例 computed style 断言（蓝色渐变、丝带含白渐变、perspective+matrix3d 侧面）。注意：浏览器把 hex 序列化为 rgb()，断言用 `rgb(47, 114, 230)` 形式。
+
+### v3-3 行楷字体 ✅ 完成
+- 产出：内置开源行书字体 `assets/fonts/zhi-mang-xing-chinese-simplified.woff2`（Zhi Mang Xing，OFL 授权，1.9MB，jsdelivr fontsource 下载并校验 wOF2 魔数）；`tokens.css` 注册 `@font-face "Album Xingkai"` 并把 `--font` 改为 `"STXingkai","华文行楷","Album Xingkai","KaiTi","楷体",cursive`——Windows 用系统真·行楷，其他设备用内置字体，全程离线。
+- 测试：`tests/fonts.test.html` 3 例（@font-face 注册与 woff2 指向、全局字体栈、`document.fonts.load` 真实加载成功）。
+
+### v3-4 回归与交付（进行中）
+- 全量回归 113/113 通过（api 7、book 17、core 13、crop 6、fonts 3、gift 11、http 10、importer 9、integration 13、position 5、worker 19）。
+- 剩余：PRD/README/DECISIONS 同步（已做）、Git 提交推送、Pages 部署验证。
+- AC：29~34 + 全量旧 AC 回归。

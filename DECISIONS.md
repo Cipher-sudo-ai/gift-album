@@ -79,3 +79,9 @@
 - 决策：mock 登录昵称存 localStorage；头像用昵称首字符 + 循环色板（红/橙/金/绿/蓝/紫/粉/青）生成内联 SVG data URL，不做真实微信头像拉取。
 - 原因：第一版云模式未接微信用户资料回传前，先有可用外观；颜色循环保证不同账号视觉可区分。
 
+## 16. v3 视觉与交互（滑动开盒 / 蓝 3D 礼盒 / 行楷 / 炫光礼花）
+- 决策：① 开盒从点击改为**向上滑动 ≥60px**（pointer 手势，拖动跟手、不足回弹），点击礼盒不再开盒——完全按用户「点击按钮切换改成滑动切换」执行，跳过错动画按钮保留；② 礼盒改蓝色系渐变 + 丝带银白渐变 + CSS 3D（perspective 1000px、盒盖盒身 ::before/::after 挤出侧面、默认 -12°/-6° 倾角）；③ 字体：`--font` 栈改为 `STXingkai / 华文行楷 / Album Xingkai / KaiTi…`，并内置 OFL 开源行书 Zhi Mang Xing（woff2 1.9MB，jsdelivr 下载校验魔数 wOF2）——Windows 显示真行楷、其他设备离线可用；④ 开盒动画加炫光（径向闪光 + conic-gradient 旋转光扫）与 26 个 🎉✨ emoji 礼花粒子（CSS 变量驱动轨迹，1.1~2s 后自清理）。
+- 实现要点：gift.js 手势监听挂在 box(pointerdown)+window(move/up/cancel)，destroy 解绑；拖动时给盒设 `--lift/--tilt` CSS 变量并 `animation:none` 覆盖悬浮动画（否则 CSS 动画的 transform 会盖过内联变换）。
+- 测试教训：computed backgroundImage 会把 hex 序列化为 `rgb()`，断言蓝/白时要用 `rgb(47, 114, 230)`、`rgb(255, 255, 255)` 形式；integration 的开盒步骤也必须同步改成滑动手势，否则「点击不开盒」会连锁打破集成用例。
+
+

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>fonts.test</title>
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/base.css">
+  <script src="./harness.js"></script>
+</head>
+<body>
+  <p style="font-family: 'Album Xingkai'">礼物</p>
+  <script>
+  WBT.test("@font-face 已注册内置行书字体", function () {
+    var found = null;
+    for (var i = 0; i < document.styleSheets.length && !found; i++) {
+      var sheet = document.styleSheets[i];
+      var rules;
+      try { rules = sheet.cssRules; } catch (e) { continue; }
+      for (var j = 0; j < rules.length; j++) {
+        var r = rules[j];
+        if (r.type === CSSRule.FONT_FACE_RULE && /Album Xingkai/.test(r.style.fontFamily)) {
+          found = r;
+          break;
+        }
+      }
+    }
+    WBT.assert(found, "tokens.css 应注册 Album Xingkai 的 @font-face");
+    if (found) {
+      WBT.contains(found.style.src, "zhi-mang-xing", "字体文件指向内置 woff2");
+      WBT.contains(found.style.src, "woff2", "格式为 woff2");
+    }
+  });
+
+  WBT.test("全局字体栈为行楷", function () {
+    var ff = getComputedStyle(document.body).fontFamily;
+    WBT.assert(/华文行楷|STXingkai/.test(ff), "优先系统行楷，实际 " + ff);
+    WBT.contains(ff, "Album Xingkai", "包含内置行书字体回退");
+  });
+
+  WBT.asyncTest("内置字体文件离线真实加载", function (done) {
+    document.fonts.load('16px "Album Xingkai"', "礼物相册").then(function (faces) {
+      WBT.assert(faces && faces.length > 0, "应返回 FontFace");
+      var face = faces[0];
+      WBT.eq(face.status, "loaded", "字体应加载成功（离线内置），实际 " + face.status);
+      done();
+    }, function (err) {
+      WBT.fail(done, "字体加载失败：" + err);
+      done();
+    });
+  });
+  </script>
+</body>
+</html>

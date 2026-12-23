@@ -1,4 +1,13 @@
 /* 电子礼物相册 — 设计变量 */
+/* 内置开源行书字体（OFL 授权，离线可用），Windows 优先用系统华文行楷 */
+@font-face {
+  font-family: "Album Xingkai";
+  src: url("../fonts/zhi-mang-xing-chinese-simplified.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   /* 背景（深暖夜色） */
   --bg-1: #1a1030;
@@ -22,7 +31,7 @@
   --radius: 14px;
   --shadow-soft: 0 8px 30px rgba(0, 0, 0, 0.35);
   --shadow-book: 0 20px 60px rgba(0, 0, 0, 0.5);
-  --font: "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font: "STXingkai", "华文行楷", "Album Xingkai", "KaiTi", "楷体", "STKaiti", cursive;
   /* 弹窗与控件 */
   --surface: #2a1b3d;
   --bg: #1f1430;

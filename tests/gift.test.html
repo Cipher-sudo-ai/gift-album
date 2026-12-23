@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <title>gift.test</title>
+  <link rel="stylesheet" href="../assets/css/tokens.css">
+  <link rel="stylesheet" href="../assets/css/base.css">
+  <link rel="stylesheet" href="../assets/css/gift.css">
   <script src="./harness.js"></script>
   <script src="../assets/js/core/util.js"></script>
   <script src="../assets/js/pages/gift.js"></script>
@@ -18,28 +21,60 @@
     return Album.pages.gift.render(root, { onOpen: function () { opened++; (onOpen || function () {})(opened); } });
   }
 
+  function pev(type, y, x) {
+    var ev;
+    try {
+      ev = new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId: 7, pointerType: "touch",
+        clientX: x || 200, clientY: y
+      });
+    } catch (err) {
+      ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x || 200, clientY: y });
+    }
+    return ev;
+  }
+
+  function swipeUp(box, fromY, toY) {
+    box.dispatchEvent(pev("pointerdown", fromY));
+    box.dispatchEvent(pev("pointermove", toY));
+    box.dispatchEvent(pev("pointerup", toY));
+  }
+
   WBT.test("礼盒首页元素齐全", function () {
     fresh();
     WBT.assert(root.querySelector("[data-gift-title]"), "标题");
     WBT.contains(root.querySelector("[data-gift-title]").textContent, "一份礼物");
     WBT.assert(root.querySelector("[data-gift-box]"), "礼盒");
-    WBT.assert(root.querySelector("[data-gift-hint]"), "点击提示");
+    WBT.contains(root.querySelector("[data-gift-hint]").textContent, "滑动", "提示改为滑动");
     WBT.assert(root.querySelector("[data-gift-skip]"), "跳过按钮存在");
     WBT.eq(root.querySelector("[data-gift-skip]").classList.contains("hidden"), true, "跳过按钮初始隐藏");
     WBT.eq(root.querySelectorAll(".gift-sparkle").length, 16, "16 个光点");
   });
 
-  WBT.test("点击礼盒进入开盒动画", function () {
+  WBT.test("向上滑动超过阈值开盒", function () {
     var inst = fresh();
-    root.querySelector("[data-gift-box]").click();
+    swipeUp(root.querySelector("[data-gift-box]"), 500, 428);
     WBT.eq(root.querySelector(".gift-view").classList.contains("opening"), true, "添加 opening 类");
     WBT.eq(root.querySelector("[data-gift-skip]").classList.contains("hidden"), false, "显示跳过按钮");
+  });
+
+  WBT.test("点击礼盒不再开盒（改为滑动）", function () {
+    var inst = fresh();
+    root.querySelector("[data-gift-box]").click();
+    WBT.eq(root.querySelector(".gift-view").classList.contains("opening"), false, "点击不触发开盒");
+  });
+
+  WBT.test("滑动不足阈值回弹不打开", function () {
+    var inst = fresh();
+    swipeUp(root.querySelector("[data-gift-box]"), 500, 470);
+    WBT.eq(root.querySelector(".gift-view").classList.contains("opening"), false, "不足阈值不打开");
+    WBT.eq(root.querySelector("[data-gift-box]").classList.contains("dragging"), false, "结束拖拽状态");
   });
 
   WBT.asyncTest("动画结束自动进入翻页书", function (done) {
     var calls = 0;
     fresh(function () { calls++; });
-    root.querySelector("[data-gift-box]").click();
+    swipeUp(root.querySelector("[data-gift-box]"), 500, 428);
     setTimeout(function () {
       WBT.eq(calls, 1, "onOpen 触发一次");
       done();
@@ -49,7 +84,7 @@
   WBT.asyncTest("跳过动画立即进入翻页书", function (done) {
     var calls = 0;
     fresh(function () { calls++; });
-    root.querySelector("[data-gift-box]").click();
+    swipeUp(root.querySelector("[data-gift-box]"), 500, 428);
     root.querySelector("[data-gift-skip]").click();
     setTimeout(function () {
       WBT.eq(calls, 1, "跳过后 onOpen 只触发一次");
@@ -57,17 +92,59 @@
     }, 50);
   });
 
-  WBT.asyncTest("连续点击只触发一次打开", function (done) {
+  WBT.asyncTest("连续滑动只触发一次打开", function (done) {
     var calls = 0;
     fresh(function () { calls++; });
     var box = root.querySelector("[data-gift-box]");
-    box.click();
-    box.click();
+    swipeUp(box, 500, 428);
+    swipeUp(box, 500, 400);
     root.querySelector("[data-gift-skip]").click();
     setTimeout(function () {
       WBT.eq(calls, 1, "onOpen 恰一次");
       done();
     }, 50);
+  });
+
+  WBT.test("开盒出现炫光与礼花", function () {
+    fresh();
+    swipeUp(root.querySelector("[data-gift-box]"), 500, 428);
+    WBT.assert(root.querySelector("[data-gift-flash]"), "炫光元素");
+    WBT.assert(root.querySelector("[data-gift-glare]"), "光扫元素");
+    var wrap = root.querySelector("[data-gift-confetti]");
+    WBT.assert(wrap, "礼花容器");
+    var ps = wrap.querySelectorAll(".gift-confetti-p");
+    WBT.assert(ps.length >= 16, "礼花粒子不少于 16，实际 " + ps.length);
+    WBT.contains(wrap.textContent, "🎉", "包含 🎉 礼花");
+  });
+
+  WBT.test("礼盒为蓝色系", function () {
+    fresh();
+    var body = root.querySelector(".gift-body");
+    var lid = root.querySelector(".gift-lid");
+    var bodyBg = getComputedStyle(body).backgroundImage;
+    var lidBg = getComputedStyle(lid).backgroundImage;
+    WBT.contains(bodyBg, "linear-gradient", "盒身渐变");
+    WBT.assert(/47,\s*114,\s*230|20,\s*58,\s*134|95,\s*168,\s*255/.test(bodyBg), "盒身为蓝色渐变，实际 " + bodyBg);
+    WBT.assert(/47,\s*114,\s*230|20,\s*58,\s*134|95,\s*168,\s*255/.test(lidBg), "盒盖为蓝色渐变");
+  });
+
+  WBT.test("丝带为银白渐变", function () {
+    fresh();
+    var v = getComputedStyle(root.querySelector(".gift-ribbon-v")).backgroundImage;
+    var h = getComputedStyle(root.querySelector(".gift-ribbon-h")).backgroundImage;
+    WBT.contains(v, "linear-gradient", "竖丝带渐变");
+    WBT.assert(/255,\s*255,\s*255/.test(v), "竖丝带含白色，实际 " + v);
+    WBT.contains(h, "linear-gradient", "横丝带渐变");
+    WBT.assert(/255,\s*255,\s*255/.test(h), "横丝带含白色");
+  });
+
+  WBT.test("礼盒呈现 3D 效果", function () {
+    fresh();
+    var wrap = getComputedStyle(root.querySelector(".gift-box-wrap"));
+    WBT.eq(wrap.perspective, "1000px", "透视 1000px");
+    var left = getComputedStyle(root.querySelector(".gift-body"), "::before");
+    WBT.assert(left.content && left.content !== "none", "盒身左侧面存在");
+    WBT.contains(left.transform, "matrix3d", "侧面带 3D 变换，实际 " + left.transform);
   });
   </script>
 </body>
